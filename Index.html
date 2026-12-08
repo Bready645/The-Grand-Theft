@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<meta name="theme-color" content="#05060d" />
+<title>Neon Drift</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    background: #05060d;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: none;
+  }
+
+  #game {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    display: block;
+  }
+
+  /* ---------- HUD ---------- */
+  #hud {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    padding: 16px 22px;
+    padding-top: max(16px, env(safe-area-inset-top));
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    pointer-events: none;
+    z-index: 5;
+    font-variant-numeric: tabular-nums;
+  }
+
+  #score {
+    font-size: 30px;
+    font-weight: 800;
+    color: #eafcff;
+    line-height: 1;
+    text-shadow: 0 0 14px #25d7ff, 0 0 40px rgba(37, 215, 255, .5);
+  }
+
+  #combo {
+    margin-top: 6px;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    color: #ffd166;
+    opacity: 0;
+    transition: opacity .2s ease;
+    text-shadow: 0 0 12px #ffb703;
+  }
+
+  #lives {
+    font-size: 22px;
+    letter-spacing: 3px;
+    color: #ff3b5c;
+    line-height: 1;
+    text-shadow: 0 0 14px #ff3b5c;
+  }
+  #lives .dim { opacity: .2; text-shadow: none; }
+
+  /* ---------- Overlay ---------- */
+  #overlay {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at 50% 45%, rgba(10, 24, 46, .55), rgba(2, 3, 8, .94));
+    -webkit-backdrop-filter: blur(3px);
+    backdrop-filter: blur(3px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .28s ease;
+    z-index: 10;
+  }
+  #overlay.show { opacity: 1; pointer-events: auto; }
+
+  .panel {
+    text-align: center;
+    padding: 28px 34px;
+    max-width: 92vw;
+  }
+
+  #title {
+    font-size: clamp(32px, 9vw, 66px);
+    font-weight: 800;
+    letter-spacing: .14em;
+    color: #eafcff;
+    text-shadow: 0 0 12px #25d7ff, 0 0 44px #0a8cff, 0 0 90px #0a4cff;
+    margin-bottom: 16px;
+    animation: pulse 2.6s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { text-shadow: 0 0 12px #25d7ff, 0 0 44px #0a8cff, 0 0 90px #0a4cff; }
+    50%      { text-shadow: 0 0 18px #8ff4ff, 0 0 60px #25d7ff, 0 0 120px #0a8cff; }
+  }
+
+  #subtitle {
+    font-size: clamp(13px, 3.4vw, 16px);
+    letter-spacing: .18em;
+    color: #8fb6d6;
+    line-height: 1.9;
+    margin-bottom: 26px;
+  }
+  #subtitle b { color: #eafcff; font-weight: 700; }
+
+  #startBtn {
+    padding: 15px 46px;
+    font-size: 17px;
+    font-weight: 800;
+    letter-spacing: .18em;
+    font-family: inherit;
+    color: #041018;
+    background: linear-gradient(180deg, #9df7ff, #25c8ff);
+    border: none;
+    border-radius: 999px;
+    cursor: pointer;
+    box-shadow: 0 0 24px rgba(56, 232, 255, .55), 0 0 70px rgba(56, 232, 255, .22);
+    transition: transform .12s ease, box-shadow .2s ease;
+  }
+  #startBtn:hover { transform: translateY(-2px) scale(1.03); box-shadow: 0 0 34px rgba(56,232,255,.8), 0 0 90px rgba(56,232,255,.35); }
+  #startBtn:active { transform: scale(.96); }
+
+  #hint {
+    margin-top: 26px;
+    font-size: 12px;
+    letter-spacing: .1em;
+    color: #4d6884;
+    line-height: 1.9;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <div>
+    <div id="score">0</div>
+    <div id="combo"></div>
+  </div>
+  <div id="lives"></div>
+</div>
+
+<div id="overlay">
+  <div class="panel">
+    <h1 id="title">NEON DRIFT</h1>
+    <p id="subtitle"></p>
+    <button id="startBtn">PLAY</button>
+    <p id="hint">MOVE &nbsp;·&nbsp; MOUSE / TOUCH / WASD / ARROWS<br>FIRE &nbsp;·&nbsp; AUTOMATIC</p>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // ============================================================
+  //  SETUP
+  // ============================================================
+  const canvas   = document.getElementById("game");
+  const ctx      = canvas.getContext("2d", { alpha: false });
+  const overlay  = document.getElementById("overlay");
+  const titleEl  = document.getElementById("title");
+  const subEl    = document.getElementById("subtitle");
+  const startBtn = document.getElementById("startBtn");
+  const scoreEl  = document.getElementById("score");
+  const livesEl  = document.getElementById("lives");
+  const comboEl  = document.getElementById("combo");
+
+  const TAU   = Math.PI * 2;
+  const rand  = (a, b) => a + Math.random() * (b - a);
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+  let W = 0, H = 0, DPR = 1;
+
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width  = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+    canvas.style.width  = W + "px";
+    canvas.style.height = H + "px";
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+
+  // ============================================================
+  //  STATE
+  // ============================================================
+  let player, bullets, enemies, particles, stars;
+  let score = 0, lives = 3, combo = 1, comboTimer = 0;
+  let elapsed = 0, spawnTimer = 0, shake = 0;
+  let running = false, gameOver = false;
+  let lastTime = 0;
+  let best = 0;
+
+  const keys = Object.create(null);
+  const pointer = { x: 0, y: 0, active: false };
+
+  function loadBest() {
+    try { return parseInt(localStorage.getItem("neondrift.best") || "0", 10) || 0; }
+    catch (e) { return 0; }
+  }
+  function saveBest(v) {
+    try { localStorage.setItem("neondrift.best", String(v)); } catch (e) {}
+  }
+
+  // ============================================================
+  //  INIT / RESET
+  // ============================================================
+  function makeStars() {
+    stars = [];
+    const count = clamp(Math.round((W * H) / 9000), 60, 220);
+    for (let i = 0; i < count; i++) {
+      stars.push({
+        x: Math.random() * W,
+        y: Math.random() * H,
+        z: rand(0.25, 1),
+        s: rand(0.5, 1.6)
+      });
+    }
+  }
+
+  function reset() {
+    player = {
+      x: W / 2,
+      y: H - 110,
+      r: 13,
+      speed: 500,
+      fireTimer: 0,
+      fireRate: 0.13,
+      invuln: 1.4
+    };
+    bullets   = [];
+    enemies   = [];
+    particles = [];
+    score = 0;
+    lives = 3;
+    combo = 1;
+    comboTimer = 0;
+    elapsed = 0;
+    spawnTimer = 0.8;
+    shake = 0;
+    gameOver = false;
+    pointer.active = false;
+    lastComboText = null;
+    updateHUD();
+    updateCombo();
+  }
+
+  // ============================================================
+  //  HUD
+  // ============================================================
+  function updateHUD() {
+    scoreEl.textContent = score.toLocaleString();
+    let html = "";
+    for (let i = 0; i < 3; i++) {
+      html += i < lives ? "❤" : '<span class="dim">❤</span>';
+    }
+    livesEl.innerHTML = html;
+  }
+
+  let lastComboText = null;
+  function updateCombo() {
+    const txt = combo > 1.05 ? "x" + combo.toFixed(1) : "";
+    if (txt !== lastComboText) {
+      lastComboText = txt;
+      comboEl.textContent = txt;
+      comboEl.style.opacity = txt ? "1" : "0";
+    }
+  }
+
+  // ============================================================
+  //  PARTICLES
+  // ============================================================
+  function spawnParticles(x, y, count, color, speed) {
+    for (let i = 0; i < count; i++) {
+      const a  = Math.random() * TAU;
+      const sp = rand(speed * 0.18, speed);
+      const life = rand(0.28, 0.85);
+      particles.push({
+        x, y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        life,
+        maxLife: life,
+        size: rand(1.4, 3.6),
+        color
+      });
+    }
+    if (particles.length > 700) particles.splice(0, particles.length - 700);
+  }
+
+  function updateParticles(dt) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life -= dt;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      const damp = 1 - 2.6 * dt;
+      p.vx *= damp;
+      p.vy *= damp;
+    }
+  }
+
+  // ============================================================
+  //  ENEMIES
+  // ============================================================
+  function spawnEnemy(diff) {
+    const r = Math.random();
+    let e;
+
+    if (r < 0.60 - diff * 0.18) {
+      e = { type: "drone",  r: 11, hp: 1,
+            speed: rand(80, 115) * (1 + diff * 0.75), score: 10, color: "#38e8ff" };
+    } else if (r < 0.90 - diff * 0.05) {
+      e = { type: "chaser", r: 14, hp: 2,
+            speed: rand(115, 155) * (1 + diff * 0.60), score: 22, color: "#ff3ea5" };
+    } else {
+      e = { type: "tank",   r: 21, hp: 4 + Math.floor(diff * 4),
+            speed: rand(52, 78) * (1 + diff * 0.50), score: 50, color: "#ffa62b" };
+    }
+
+    e.x = rand(e.r + 8, W - e.r - 8);
+    e.y = -e.r - 12;
+    e.vx = 0;
+    e.hitFlash = 0;
+    enemies.push(e);
+  }
+
+  function updateEnemies(dt) {
+    for (let i = enemies.length - 1; i >= 0; i--) {
+      const e = enemies[i];
+      if (e.hitFlash > 0) e.hitFlash -= dt;
+
+      const homing = e.type === "chaser" ? 1 : e.type === "drone" ? 0.45 : 0.18;
+      const targetVx = clamp((player.x - e.x) * 1.6, -e.speed, e.speed) * homing;
+      e.vx += (targetVx - e.vx) * Math.min(1, dt * 3.5);
+      e.x += e.vx * dt;
+      e.y += e.speed * dt;
+
+      if (e.x < e.r)          { e.x = e.r;     e.vx = Math.abs(e.vx) * 0.5; }
+      if (e.x > W - e.r)      { e.x = W - e.r; e.vx = -Math.abs(e.vx) * 0.5; }
+
+      if (e.y - e.r > H + 20) { enemies.splice(i, 1); continue; }
+
+      // collision with player
+      const dx = e.x - player.x;
+      const dy = e.y - player.y;
+      const rr = e.r + player.r;
+      if (dx * dx + dy * dy < rr * rr) {
+        hitPlayer();
+        spawnParticles(e.x, e.y, 16, e.color, 260);
+        enemies.splice(i, 1);
+      }
+    }
+  }
+
+  function destroyEnemy(i) {
+    const e = enemies[i];
+    enemies.splice(i, 1);
+    spawnParticles(e.x, e.y, 14 + Math.round(e.r), e.color, 230 + e.r * 8);
+    addScore(e.score);
+    shake = Math.min(shake + (e.type === "tank" ? 9 : 3.5), 18);
+  }
+
+  function addScore(base) {
+    score += Math.round(base * combo);
+    combo = Math.min(combo + 0.12, 5);
+    comboTimer = 2.2;
+  }
+
+  // ============================================================
+  //  PLAYER
+  // ============================================================
+  function hitPlayer() {
+    if (player.invuln > 0 || gameOver) return;
+    lives--;
+    player.invuln = 2.2;
+    shake = 22;
+    combo = 1;
+    comboTimer = 0;
+    spawnParticles(player.x, player.y, 28, "#ff3b5c", 340);
+    updateHUD();
+    if (lives <= 0) endGame();
+  }
+
+  function updatePlayer(dt) {
+    let dx = 0, dy = 0;
+    if (keys["ArrowLeft"]  || keys["KeyA"]) dx--;
+    if (keys["ArrowRight"] || keys["KeyD"]) dx++;
+    if (keys["ArrowUp"]    || keys["KeyW"]) dy--;
+    if (keys["ArrowDown"]  || keys["KeyS"]) dy++;
+
+    if (dx || dy) {
+      const len = Math.hypot(dx, dy);
+      player.x += (dx / len) * player.speed * dt;
+      player.y += (dy / len) * player.speed * dt;
+      pointer.active = false;
+    } else if (pointer.active) {
+      const k = Math.min(1, dt * 16);
+      player.x += (pointer.x - player.x) * k;
+      player.y += (pointer.y - player.y) * k;
+    }
+
+    player.x = clamp(player.x, player.r + 4, W - player.r - 4);
+    player.y = clamp(player.y, player.r + 4, H - player.r - 8);
+
+    player.fireTimer -= dt;
+    if (player.fireTimer <= 0) {
+      player.fireTimer = player.fireRate;
+      bullets.push({
+        x: player.x,
+        y: player.y - player.r - 4,
+        r: 3,
+        dmg: 1,
+        vy: -850
+      });
+    }
+
+    if (player.invuln > 0) player.invuln -= dt;
+  }
+
+  function updateBullets(dt) {
+    for (let i = bullets.length - 1; i >= 0; i--) {
+      const b = bullets[i];
+      b.y += b.vy * dt;
+      if (b.y < -24) bullets.splice(i, 1);
+    }
+  }
+
+  function collide() {
+    for (let i = enemies.length - 1; i >= 0; i--) {
+      const e = enemies[i];
+      for (let j = bullets.length - 1; j >= 0; j--) {
+        const b = bullets[j];
+        const dx = b.x - e.x;
+        const dy = b.y - e.y;
+        const rr = b.r + e.r;
+        if (dx * dx + dy * dy < rr * rr) {
+          bullets.splice(j, 1);
+          e.hp -= b.dmg;
+          e.hitFlash = 0.1;
+          spawnParticles(b.x, b.y - 4, 3, e.color, 110);
+          if (e.hp <= 0) { destroyEnemy(i); break; }
+        }
+      }
+    }
+  }
+
+  // ============================================================
+  //  UPDATE
+  // ============================================================
+  function update(dt) {
+    elapsed += dt;
+    const diff = Math.min(1, elapsed / 80);
+
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) {
+      spawnEnemy(diff);
+      spawnTimer = rand(0.70, 1.05) * (1 - diff * 0.62);
+      if (diff > 0.45 && Math.random() < 0.35) spawnEnemy(diff);
+      if (diff > 0.80 && Math.random() < 0.25) spawnEnemy(diff);
+    }
+
+    updatePlayer(dt);
+    updateBullets(dt);
+    updateEnemies(dt);
+    updateParticles(dt);
+    collide();
+
+    if (comboTimer > 0) {
+      comboTimer -= dt;
+      if (comboTimer <= 0) combo = 1;
+    }
+    updateCombo();
+  }
+
+  function updateStars(dt) {
+    for (let i = 0; i < stars.length; i++) {
+      const s = stars[i];
+      s.y += (14 + s.z * 72) * dt;
+      if (s.y > H + 3) { s.y = -3; s.x = Math.random() * W; }
+    }
+  }
+
+  // ============================================================
+  //  RENDER
+  // ============================================================
+  function drawBackground() {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0,    "#070a17");
+    g.addColorStop(0.55, "#05060d");
+    g.addColorStop(1,    "#0b0614");
+    ctx.fillStyle = g;
+    ctx.fillRect(-40, -40, W + 80, H + 80);
+
+    for (let i = 0; i < stars.length; i++) {
+      const s = stars[i];
+      ctx.globalAlpha = 0.22 + s.z * 0.68;
+      ctx.fillStyle = "#9fd8ff";
+      ctx.fillRect(s.x, s.y, s.s, s.s * (1 + s.z * 2.2));
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawBullets() {
+    ctx.shadowColor = "#7df9ff";
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = "#eaffff";
+    for (let i = 0; i < bullets.length; i++) {
+      const b = bullets[i];
+      ctx.fillRect(b.x - 2, b.y - 9, 4, 15);
+    }
+    ctx.shadowBlur = 0;
+  }
+
+  function drawEnemy(e) {
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    ctx.shadowColor = e.color;
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = e.hitFlash > 0 ? "#ffffff" : e.color;
+
+    ctx.beginPath();
+    if (e.type === "drone") {
+      ctx.moveTo(0, -e.r);
+      ctx.lineTo(e.r, 0);
+      ctx.lineTo(0, e.r);
+      ctx.lineTo(-e.r, 0);
+    } else if (e.type === "chaser") {
+      ctx.moveTo(0, e.r);
+      ctx.lineTo(e.r * 0.95, -e.r * 0.85);
+      ctx.lineTo(0, -e.r * 0.3);
+      ctx.lineTo(-e.r * 0.95, -e.r * 0.85);
+    } else {
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * TAU - Math.PI / 2;
+        const px = Math.cos(a) * e.r;
+        const py = Math.sin(a) * e.r;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "rgba(0,0,0,0.45)";
+    ctx.beginPath();
+    ctx.arc(0, 0, e.r * 0.32, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawPlayer() {
+    const blink = player.invuln > 0 && Math.floor(performance.now() / 80) % 2 === 0;
+
+    ctx.save();
+    ctx.translate(player.x, player.y);
+    ctx.globalAlpha = blink ? 0.35 : 1;
+
+    // engine flame
+    const f = 8 + Math.random() * 9;
+    ctx.shadowColor = "#ff7b00";
+    ctx.shadowBlur = 18;
+    ctx.fillStyle = "rgba(255,150,40,0.9)";
+    ctx.beginPath();
+    ctx.moveTo(-4, 9);
+    ctx.lineTo(0, 10 + f);
+    ctx.lineTo(4, 9);
+    ctx.closePath();
+    ctx.fill();
+
+    // hull
+    ctx.shadowColor = "#38e8ff";
+    ctx.shadowBlur = 22;
+    ctx.fillStyle = "#bff6ff";
+    ctx.beginPath();
+    ctx.moveTo(0, -16);
+    ctx.lineTo(11, 11);
+    ctx.lineTo(0, 5);
+    ctx.lineTo(-11, 11);
+    ctx.closePath();
+    ctx.fill();
+
+    // cockpit
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#0b1a2a";
+    ctx.beginPath();
+    ctx.arc(0, -3, 3.4, 0, TAU);
+    ctx.fill();
+
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+
+  function drawParticles() {
+    ctx.shadowBlur = 0;
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      const a = p.life / p.maxLife;
+      ctx.globalAlpha = a;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * (0.4 + a * 0.6), 0, TAU);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function render() {
+    ctx.save();
+    if (shake > 0.4) {
+      ctx.translate(rand(-1, 1) * shake * 0.6, rand(-1, 1) * shake * 0.6);
+    }
+
+    drawBackground();
+    drawParticles();
+
+    for (let i = 0; i < enemies.length; i++) drawEnemy(enemies[i]);
+
+    drawBullets();
+    if (player) drawPlayer();
+
+    ctx.restore();
+  }
+
+  // ============================================================
+  //  GAME FLOW
+  // ============================================================
+  function startGame() {
+    if (running) return;
+    startBtn.blur();
+    reset();
+    running = true;
+    gameOver = false;
+    overlay.classList.remove("show");
+    lastTime = performance.now();
+  }
+
+  function endGame() {
+    running = false;
+    gameOver = true;
+    if (score > best) { best = score; saveBest(best); }
+
+    setTimeout(function () {
+      titleEl.textContent = "GAME OVER";
+      subEl.innerHTML =
+        "SCORE <b>" + score.toLocaleString() + "</b><br>" +
+        "BEST <b>" + best.toLocaleString() + "</b>";
+      startBtn.textContent = "PLAY AGAIN";
+      overlay.classList.add("show");
+    }, 600);
+  }
+
+  function showTitle() {
+    titleEl.textContent = "NEON DRIFT";
+    subEl.innerHTML = best > 0
+      ? "BEST <b>" + best.toLocaleString() + "</b>"
+      : "SURVIVE THE SWARM";
+    startBtn.textContent = "PLAY";
+    overlay.classList.add("show");
+  }
+
+  // ============================================================
+  //  INPUT
+  // ============================================================
+  window.addEventListener("keydown", function (e) {
+    if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) >= 0) {
+      e.preventDefault();
+    }
+    keys[e.code] = true;
+
+    if ((e.code === "Space" || e.code === "Enter") && !running) {
+      startGame();
+    }
+  });
+
+  window.addEventListener("keyup", function (e) {
+    keys[e.code] = false;
+  });
+
+  function setPointer(e, isDown) {
+    pointer.active = true;
+    pointer.x = e.clientX;
+    pointer.y = e.clientY - (e.pointerType === "touch" ? 64 : 0);
+  }
+
+  canvas.addEventListener("pointermove", function (e) { setPointer(e, false); });
+  canvas.addEventListener("pointerdown", function (e) { setPointer(e, true); });
+  canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+
+  startBtn.addEventListener("click", startGame);
+
+  window.addEventListener("resize", function () {
+    resize();
+    makeStars();
+    if (player) {
+      player.x = clamp(player.x, player.r + 4, W - player.r - 4);
+      player.y = clamp(player.y, player.r + 4, H - player.r - 8);
+    }
+  });
+
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) lastTime = 0;
+  });
+
+  // ============================================================
+  //  MAIN LOOP
+  // ============================================================
+  function loop(ts) {
+    requestAnimationFrame(loop);
+
+    if (!lastTime) lastTime = ts;
+    let dt = (ts - lastTime) / 1000;
+    lastTime = ts;
+    if (dt > 0.05) dt = 0.05;
+    if (dt < 0) dt = 0;
+
+    updateStars(dt);
+    if (shake > 0) shake = Math.max(0, shake - dt * 62);
+
+    if (running) {
+      update(dt);
+    } else {
+      updateParticles(dt);
+    }
+
+    render();
+  }
+
+  // ============================================================
+  //  BOOT
+  // ============================================================
+  best = loadBest();
+  resize();
+  makeStars();
+  reset();
+  showTitle();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
