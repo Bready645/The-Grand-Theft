@@ -654,10 +654,11 @@
   canvas.addEventListener('pointercancel', endTouch);
 
   document.addEventListener('pointerlockchange', () => { mouseLocked = document.pointerLockElement === canvas; });
+  // Mouse look — pitch is INVERTED so moving the mouse UP raises the camera view
   document.addEventListener('mousemove', e => {
     if (!mouseLocked || !running || players.length !== 1) return;
     const p = players[0];
-    applyLook(p, -e.movementX * MOUSE_SENS, e.movementY * MOUSE_SENS * 0.5);
+    applyLook(p, -e.movementX * MOUSE_SENS, -e.movementY * MOUSE_SENS * 0.5);
   });
 
   function pollGamepad(idx) {
@@ -732,7 +733,6 @@
 
   // ============ INTERACTIONS ============
   function tryInteract(player) {
-    // Check shop first
     if (player.onFoot) {
       const e = player.entity;
       for (const shop of shops) {
@@ -772,7 +772,6 @@
         }
       }
     }
-    // Otherwise try enter / exit car
     tryEnterExit(player);
   }
 
@@ -931,9 +930,7 @@
           if (d < 18) fleeing = true;
         }
       }
-      if (fleeing) {
-        ped.fleeTimer = 2;
-      }
+      if (fleeing) ped.fleeTimer = 2;
       if (ped.fleeTimer > 0 && target) {
         ped.fleeTimer -= dt;
         const dx = ped.x - target.x, dz = ped.z - target.z;
@@ -954,7 +951,6 @@
       ped.x += ped.vx * dt; ped.z += ped.vz * dt;
       collideBuildings(ped, PERSON_R);
       clampToArena(ped);
-      // Player running over
       if (target && target.type === 'player') {
         const d = Math.hypot(ped.x - target.x, ped.z - target.z);
         if (d < CAR_R + PERSON_R + 0.5 && target.speed > 15) {
@@ -1164,12 +1160,10 @@
         target.x -= (dx/d)*push; target.z -= (dz/d)*push;
         c.vx *= 0.7; c.vz *= 0.7;
         target.vx *= 0.85; target.vz *= 0.85;
-        // Cop damages player on contact
         for (const p of players) {
           if (p.entity === target) { damagePlayer(p, 4 * dt); break; }
         }
       }
-      // High-wanted cops shoot
       if (stars >= 4 && Math.random() < dt * 0.4) {
         const dx2 = target.x - c.x, dz2 = target.z - c.z;
         const d2b = Math.hypot(dx2, dz2);
@@ -1215,7 +1209,6 @@
       b.x += b.vx * dt; b.z += b.vz * dt; b.life -= dt; b.traveled += Math.hypot(b.vx, b.vz) * dt;
       if (b.life <= 0 || b.traveled > b.range) { bullets.splice(i, 1); continue; }
       let hit = false;
-      // Cops
       for (let j = cops.length - 1; j >= 0; j--) {
         const c = cops[j];
         if ((c.x - b.x)**2 + (c.z - b.z)**2 < 16) {
@@ -1234,7 +1227,6 @@
           hit = true; break;
         }
       }
-      // Pedestrians
       if (!hit) for (const ped of pedestrians) {
         if (!ped.pedestrianAlive) continue;
         if ((ped.x - b.x)**2 + (ped.z - b.z)**2 < 1.5) {
@@ -1248,7 +1240,6 @@
       }
       if (hit) bullets.splice(i, 1);
     }
-    // Cop bullets vs players
     for (let i = copBullets.length - 1; i >= 0; i--) {
       const b = copBullets[i];
       b.x += b.vx * dt; b.z += b.vz * dt; b.life -= dt;
@@ -1279,7 +1270,6 @@
     player.money = Math.max(0, player.money - lost);
     player.health = player.maxHealth;
     player.timeSinceDamage = 99;
-    // Reset player to foot, respawn at spawn point
     const sp = findSpawn();
     const person = makePerson(sp.x, sp.z, 0, {});
     player.entity = person;
@@ -1287,7 +1277,6 @@
     player.camYaw = 0;
     player.camPitch = 0;
     player.rig.init = false;
-    // Reset world state
     heat = 0;
     hasCommittedCrime = false;
     escapeNotified = false;
@@ -1487,7 +1476,6 @@
       if (isHealth) { gl.uniform3f(solidLoc.uBaseColor, 0.1, 0.4, 0.15); gl.uniform3f(solidLoc.uEmissive, 0.2 * pulse, 1.8 * pulse, 0.4 * pulse); }
       else { gl.uniform3f(solidLoc.uBaseColor, 0.4, 0.15, 0.05); gl.uniform3f(solidLoc.uEmissive, 1.8 * pulse, 0.9 * pulse, 0.2 * pulse); }
       gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
-      // Marker pillar
       compose(_m, shop.x, 4, shop.z, 0, 0, 1, 6, 1);
       gl.uniformMatrix4fv(solidLoc.uModel, false, _m);
       if (isHealth) gl.uniform3f(solidLoc.uEmissive, 0.3 * pulse, 2.2 * pulse, 0.5 * pulse);
@@ -1674,13 +1662,9 @@
   function updateHudDynamic() {
     if (players.length === 0) return;
     const p = players[0];
-    // Health
     updateHealthHud();
-    // Money
     document.getElementById('hud-money').textContent = '$' + p.money.toLocaleString();
-    // Weapon
     if (p.onFoot) {
-      hudWeapon.textContent = WEAPONS[p.currentWeapon].name;
       const owned = [];
       if (p.weapons.pistol) owned.push(p.currentWeapon === 'pistol' ? '[1]' : '1');
       if (p.weapons.shotgun) owned.push(p.currentWeapon === 'shotgun' ? '[2]' : '2');
@@ -1689,7 +1673,6 @@
     } else {
       hudWeapon.textContent = 'IN VEHICLE';
     }
-    // Wanted
     const stars = Math.ceil(heat);
     let s = '';
     for (let i = 0; i < 6; i++) s += i < stars ? '★' : '<span class="dim">★</span>';
@@ -1713,7 +1696,6 @@
     const onFootArmed = players.some(p => p.onFoot && p.entity.gunArmed);
     crosshair.classList.toggle('show', onFootArmed);
     mouseHint.style.display = (running && players.length === 1 && !mouseLocked) ? 'block' : 'none';
-    // Shop proximity
     let nearShop = null;
     if (p.onFoot) {
       for (const shop of shops) {
@@ -1725,7 +1707,6 @@
       shopHint.classList.add('show');
       if (nearShop.type === 'health') shopHint.innerHTML = '<b>HEALTH SHOP</b><br>PRESS E · $100 FOR FULL HEAL';
       else {
-        const p = players[0];
         let msg = '<b>WEAPON SHOP</b><br>';
         if (!p.weapons.shotgun) msg += 'PRESS E · SHOTGUN $1000';
         else if (!p.weapons.smg) msg += 'PRESS E · SMG $2000';
@@ -1749,18 +1730,15 @@
       const b = buildings[i];
       mmCtx.fillRect(cx + b.minX*scale, cy + b.minZ*scale, (b.maxX-b.minX)*scale, (b.maxZ-b.minZ)*scale);
     }
-    // Shops
     for (const shop of shops) {
       mmCtx.fillStyle = shop.type === 'health' ? '#7dff8f' : '#ffa62b';
       mmCtx.beginPath(); mmCtx.arc(cx + shop.x*scale, cy + shop.z*scale, 4, 0, TAU); mmCtx.fill();
     }
-    // Peds
     mmCtx.fillStyle = 'rgba(200,200,220,0.4)';
     for (const ped of pedestrians) {
       if (!ped.pedestrianAlive) continue;
       mmCtx.fillRect(cx + ped.x*scale - 1, cy + ped.z*scale - 1, 2, 2);
     }
-    // Cops
     mmCtx.fillStyle = '#ff3b5c';
     for (let i = 0; i < cops.length; i++) { const c = cops[i]; mmCtx.beginPath(); mmCtx.arc(cx + c.x*scale, cy + c.z*scale, 2, 0, TAU); mmCtx.fill(); }
     mmCtx.fillStyle = '#ffd166';
@@ -1901,7 +1879,6 @@
         clampToArena(p.entity);
         if (p.onFoot && p.entity.gunArmed && keys['Space']) tryShoot(p);
         updateCamera(p.rig, p, dt);
-        // Health regen
         p.timeSinceDamage += dt;
         if (p.timeSinceDamage > 5 && p.health < p.maxHealth) {
           p.health = Math.min(p.maxHealth, p.health + 5 * dt);
@@ -1911,7 +1888,6 @@
       updatePolice(dt, target);
       updateBullets(dt);
       updatePedestrians(dt);
-      // Busted
       let copTouch = false;
       for (let i = 0; i < cops.length; i++) {
         const c = cops[i];
@@ -1921,7 +1897,6 @@
       if (copTouch && target.speed < 8) bustedTimer += dt;
       else bustedTimer = Math.max(0, bustedTimer - dt * 2);
       if (bustedTimer > 2) {
-        // Busted: lose money, no game over
         for (const p of players) {
           const lost = Math.floor(p.money * 0.15);
           p.money = Math.max(0, p.money - lost);
@@ -1932,11 +1907,9 @@
         cops.length = 0; helis.length = 0; copBullets.length = 0;
         updateMoneyHud();
       }
-      // Escape notification (game keeps going)
       if (hasCommittedCrime && heat <= 0.01 && timeSinceSeen > 8 && !escapeNotified) {
         escapeNotified = true;
         showNotification('YOU ESCAPED', 'good');
-        // Add small reward for escaping
         for (const p of players) addMoney(p, 200);
       }
       updateParticles(dt);
