@@ -739,10 +739,10 @@
   const buildings=[];
   let cityBuilt=false;
   function makeBuildingSign(name,shopType){
-    const c=makeCanvas(256),g=c.getContext('2d');g.fillStyle='#111c26';g.fillRect(0,0,256,256);
-    g.fillStyle=shopType==='health'?'#73d88b':shopType==='cafe'?'#e6a45c':shopType==='gun'?'#d5b76c':'#d6e1e9';g.fillRect(0,0,9,256);
-    g.strokeStyle='#53616c';g.lineWidth=5;g.strokeRect(8,8,240,240);
-    g.fillStyle='#eaf1f5';g.font='bold 22px Arial';g.textAlign='center';g.textBaseline='middle';g.fillText(name.toUpperCase().slice(0,25),132,128);return createTexFromCanvas(c,false);
+    const c=document.createElement('canvas');c.width=512;c.height=64;const g=c.getContext('2d');g.fillStyle='#111c26';g.fillRect(0,0,512,64);
+    g.fillStyle=shopType==='health'?'#73d88b':shopType==='cafe'?'#e6a45c':shopType==='gun'?'#d5b76c':'#d6e1e9';g.fillRect(0,0,7,64);
+    g.strokeStyle='#53616c';g.lineWidth=3;g.strokeRect(3,3,506,58);
+    g.fillStyle='#eaf1f5';g.font='bold 22px Arial';g.textAlign='center';g.textBaseline='middle';g.fillText(name.toUpperCase().slice(0,25),256,32);return createTexFromCanvas(c,false);
   }
   function addBuilding(px,pz,kind,style,shopType) {
     const index=buildings.length,baseName=shopType==='health'?'Central Medical Clinic':shopType==='cafe'?'Corner Cup Cafe':shopType==='gun'?'City Arms & Outfitters':kind==='stadium'?'Grand City Stadium':kind==='airport'?'International Airport':kind==='warehouse'?'Eastside Freight Depot':kind==='cityHall'?'City Hall':kind==='o'?'Meridian Tower':kind==='i'?'Foundry Works':kind==='p'?'Civic Centre':kind==='c'?'Market House':'Oakwood Residences';
