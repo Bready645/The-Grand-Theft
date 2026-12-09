@@ -1061,7 +1061,7 @@
     if(!keys[e.code]){
       if(e.code==='KeyM'&&running&&!phoneOpen)toggleBigMap();
       if(e.code==='KeyP'&&running)togglePhone();
-      if(e.code==='Space'&&running&&!phoneOpen)for(const p of players)if(p.onFoot&&!p.entity.gunArmed)tryJump(p);
+      if(e.code==='Space'&&running&&!phoneOpen)for(const p of players)if(p.onFoot)tryJump(p);
       if(e.code==='Escape'&&phoneOpen)togglePhone(false);
       else if(e.code==='Escape'&&document.getElementById('dealership-panel').classList.contains('show'))closeDealership();
       else if(e.code==='Escape'&&bigMap.classList.contains('show'))toggleBigMap(false);
@@ -2496,7 +2496,6 @@
         else updateCarPhysics(p.entity, input, dt);
         if(!p.insideBuilding){collideBuildings(p.entity,p.onFoot?PERSON_R:vehicleCollisionRadius(p.entity));collideRoadblocks(p.entity,p.onFoot?PERSON_R:vehicleCollisionRadius(p.entity));clampToArena(p.entity);}
         else{p.entity.x=clamp(p.entity.x,p.interiorX-11.2,p.interiorX+11.2);p.entity.z=clamp(p.entity.z,-9.8,9.4);}
-        if (p.onFoot && p.entity.gunArmed && keys['Space']) tryShoot(p);
         updateCamera(p.rig, p, dt);
         p.timeSinceDamage += dt;
         if (p.timeSinceDamage > 5 && p.health < p.maxHealth) {
