@@ -405,17 +405,24 @@
 
   function makeFacade(hue, glassy) {
     const S = 256, c = makeCanvas(S), g = c.getContext('2d');
+    // Stable per-style texture details; they are identical on every game load.
+    let seed = (Math.floor(hue * 97) + (glassy ? 7919 : 1543)) >>> 0;
+    const stableRandom = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
     g.fillStyle = `hsl(${hue}, 15%, ${glassy ? 22 : 32}%)`; g.fillRect(0, 0, S, S);
     const img = g.getImageData(0, 0, S, S);
-    for (let i = 0; i < img.data.length; i += 4) { const n = (Math.random() - 0.5) * 10; img.data[i] += n; img.data[i+1] += n; img.data[i+2] += n; }
+    for (let i = 0; i < img.data.length; i += 4) {
+      const n = (stableRandom() - 0.5) * 10;
+      img.data[i] += n; img.data[i+1] += n; img.data[i+2] += n;
+    }
     g.putImageData(img, 0, 0);
     const cols = 8, rows = 10, winW = S/cols, winH = S/rows;
     for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
-      const lit = Math.random() < 0.42;
+      const lit = stableRandom() < 0.42;
       const px = x*winW + 4, py = y*winH + 4, pw = winW - 8, ph = winH - 8;
-      g.fillStyle = lit ? `hsl(${glassy ? 190 + Math.random()*30 : 30 + Math.random()*30}, ${glassy ? 70 : 55}%, ${55 + Math.random()*25}%)` : (glassy ? '#0a1220' : '#0a0c14');
+      g.fillStyle = lit ? `hsl(${glassy ? 190 + stableRandom()*30 : 30 + stableRandom()*30}, ${glassy ? 70 : 55}%, ${55 + stableRandom()*25}%)` : (glassy ? '#0a1220' : '#0a0c14');
       g.fillRect(px, py, pw, ph);
-      g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 1; g.strokeRect(px + 0.5, py + 0.5, pw - 1, ph - 1);
+      g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 1;
+      g.strokeRect(px + 0.5, py + 0.5, pw - 1, ph - 1);
     }
     return createTexFromCanvas(c, false);
   }
@@ -454,7 +461,7 @@
   function buildCity() {
     buildings.length = 0;
     for (let bz = 0; bz < CITY_PLAN.length; bz++) {
-      const row = CITY_PLAN[bz];
+      const row = CITY_PLAN[bz].slice(0, cityBlocks);
       for (let bx = 0; bx < row.length; bx++) {
         const kind = row[bx], style = lotStyles[kind];
         if (!style) continue;
@@ -569,8 +576,8 @@
 
   let freeCars = [], cops = [], helis = [], bullets = [], copBullets = [], pedestrians = [];
   const shops = [
-    { type: 'health', x: 250, z: -250, radius: 9, buildingId: 'health-clinic' },
-    { type: 'weapon', x: -250, z: 250, radius: 9, buildingId: 'weapon-store' }
+    { type: 'health', x: 200, z: -200, radius: 9, buildingId: 'health-clinic' },
+    { type: 'weapon', x: -200, z: 200, radius: 9, buildingId: 'weapon-store' }
   ];
   let heat = 0;
   let hasCommittedCrime = false;
