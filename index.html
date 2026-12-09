@@ -1485,7 +1485,7 @@
     const cx = target.x + Math.cos(a) * dist, cz = target.z + Math.sin(a) * dist;
     const perp = a + Math.PI / 2;
     const lim = totalCity/2 - 15;
-    for(let i=-1;i<=1;i++){const px=clamp(cx+Math.cos(perp)*i*5.2,-lim,lim),pz=clamp(cz+Math.sin(perp)*i*5.2,-lim,lim);if(pointInBuilding(px,pz,8))continue;cops.push(makeCar({bodyColor:POLICE_COLORS.body,accentColor:POLICE_COLORS.accent,size:[2.6,0.9,5.2],type:'block',x:px,z:pz,angle:perp,health:8}));}
+    for(let i=-1;i<=1;i++){const px=clamp(cx+Math.cos(perp)*i*5.2,-lim,lim),pz=clamp(cz+Math.sin(perp)*i*5.2,-lim,lim);if(pointInBuilding(px,pz,8))continue;const barrier=makeCar({bodyColor:POLICE_COLORS.body,accentColor:POLICE_COLORS.accent,size:[2.6,0.9,5.2],type:'block',x:px,z:pz,angle:perp,health:8});barrier.blockLife=26;cops.push(barrier);}
   }
   function spawnHeli(target) {
     helis.push({ x: target.x + rand(-60, 60), z: target.z + rand(-60, 60), y: 32, angle: 0, rotorSpin: 0, vx: 0, vz: 0 });
@@ -1504,6 +1504,7 @@
 
   function updatePolice(dt, target) {
     if(modOptions.noPolice){cops.length=0;helis.length=0;copBullets.length=0;heat=0;return;}
+    for(let i=cops.length-1;i>=0;i--){if(cops[i].type==='block'){cops[i].blockLife-=dt;if(cops[i].blockLife<=0)cops.splice(i,1);}}
     if (!hasCommittedCrime) return;
     let copCount = 0, swatCount = 0, tankCount = 0;
     for (let i = 0; i < cops.length; i++) {
@@ -1974,7 +1975,7 @@
     gl.uniform1f(solidLoc.uUseTexture, 0.0);
     const skin = p.skinColor || [0.13, 0.18, 0.28];
     const head = p.headColor || [0.4, 0.35, 0.3];
-    const groundY=Math.abs(p.x)>totalCity/2?0:terrainHeight(p.x,p.z);
+    const groundY=(p.isPedestrian?0.14:0)+(Math.abs(p.x)>totalCity/2?0:terrainHeight(p.x,p.z));
     compose(_m,p.x,groundY+0.75,p.z,0,Math.PI/2-p.angle,0.5,1.1,0.35);
     gl.uniformMatrix4fv(solidLoc.uModel, false, _m);
     gl.uniform3fv(solidLoc.uBaseColor, skin);
