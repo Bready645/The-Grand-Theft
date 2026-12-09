@@ -1381,6 +1381,7 @@
       }
     }
   }
+  function vehicleCollisionRadius(e){return e&&e.size?Math.max(CAR_R,Math.hypot(e.size[0],e.size[2])*.27):CAR_R;}
   function collideRoadblocks(e,radius){
     radius=radius||(e.type==='person'?PERSON_R:CAR_R);
     for(const block of cops){
@@ -1553,7 +1554,7 @@
       target = nearestPlayerEntity(c);
       const input = policeAI(c, target, dt);
       updateCarPhysics(c, input, dt);
-      collideBuildings(c,CAR_R);collideRoadblocks(c,CAR_R);
+      collideBuildings(c,vehicleCollisionRadius(c));collideRoadblocks(c,vehicleCollisionRadius(c));
       clampToArena(c);
       for (let j = i - 1; j >= 0; j--) {
         const o = cops[j];
@@ -1861,6 +1862,7 @@
       part(b.cx,gy+b.h/2,b.minZ+t/2,b.w,b.h,t);
       part(b.minX+t/2,gy+b.h/2,b.cz,t,b.h,b.d);
       part(b.maxX-t/2,gy+b.h/2,b.cz,t,b.h,b.d);
+      part(b.cx,gy+b.h-.2,b.cz,b.w,.4,b.d);
       gl.uniform1f(solidLoc.uUseTexture,0);gl.uniform3fv(solidLoc.uBaseColor,b.shopType?[.28,.27,.23]:[.22,.24,.25]);
       part(b.cx,gy+.12,b.cz,b.w-2,.24,b.d-2);
       gl.uniform1f(solidLoc.uUseTexture,1);gl.uniform3f(solidLoc.uBaseColor,1,1,1);
@@ -2363,7 +2365,7 @@
         }
         if (p.onFoot) updateWalkPhysics(p.entity, input, p.camYaw, dt);
         else updateCarPhysics(p.entity, input, dt);
-        if(!p.insideBuilding){collideBuildings(p.entity);collideRoadblocks(p.entity,p.onFoot?PERSON_R:CAR_R);clampToArena(p.entity);}
+        if(!p.insideBuilding){collideBuildings(p.entity,p.onFoot?PERSON_R:vehicleCollisionRadius(p.entity));collideRoadblocks(p.entity,p.onFoot?PERSON_R:vehicleCollisionRadius(p.entity));clampToArena(p.entity);}
         else{p.entity.x=clamp(p.entity.x,p.interiorX-11.2,p.interiorX+11.2);p.entity.z=clamp(p.entity.z,-9.8,9.4);}
         if (p.onFoot && p.entity.gunArmed && keys['Space']) tryShoot(p);
         updateCamera(p.rig, p, dt);
