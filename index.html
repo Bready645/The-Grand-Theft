@@ -885,7 +885,7 @@
       const sp = findSpawn();
       const skin = Math.random() < 0.5 ? [0.13, 0.18, 0.28] : [0.22, 0.16, 0.12];
       const head = Math.random() < 0.5 ? [0.4, 0.35, 0.3] : [0.55, 0.42, 0.32];
-      const ped=makePerson(sp.x,sp.z,Math.random()*TAU,{isPedestrian:true,skinColor:skin,headColor:head});ped.sidewalkBuilding=Math.floor(Math.random()*Math.max(1,buildings.length));ped.sidewalkWaypoint=Math.floor(Math.random()*4);pedestrians.push(ped);
+      const ped=makePerson(sp.x,sp.z,Math.random()*TAU,{isPedestrian:true,skinColor:skin,headColor:head});ped.sidewalkBuilding=Math.floor(Math.random()*Math.max(1,buildings.length));ped.sidewalkWaypoint=Math.floor(Math.random()*4);const sidewalkStart=pedestrianSidewalkPoint(ped,ped.sidewalkWaypoint);ped.x=sidewalkStart.x;ped.z=sidewalkStart.z;pedestrians.push(ped);
     }
   }
 
@@ -1325,7 +1325,7 @@
       }
       let dx=0,dz=0,speed=0;
       if(threat){
-        const ax=ped.x-threat.x,az=ped.z-threat.z,d=Math.hypot(ax,az)||1,escape=Math.atan2(az,ax)+(Math.random()<0.5?0.35:-0.35);
+        const ax=ped.x-threat.x,az=ped.z-threat.z,d=Math.hypot(ax,az)||1,escape=Math.atan2(az,ax)+(ped.sidewalkWaypoint%2?0.3:-0.3);
         dx=Math.cos(escape);dz=Math.sin(escape);speed=9.5;ped.fleeTimer=3;
       }else{
         if(ped.sidewalkBuilding<0||ped.sidewalkBuilding>=buildings.length)ped.sidewalkBuilding=Math.floor(Math.random()*buildings.length);
@@ -1974,7 +1974,7 @@
     gl.uniform1f(solidLoc.uUseTexture, 0.0);
     const skin = p.skinColor || [0.13, 0.18, 0.28];
     const head = p.headColor || [0.4, 0.35, 0.3];
-    const groundY=terrainHeight(p.x,p.z);
+    const groundY=Math.abs(p.x)>totalCity/2?0:terrainHeight(p.x,p.z);
     compose(_m,p.x,groundY+0.75,p.z,0,Math.PI/2-p.angle,0.5,1.1,0.35);
     gl.uniformMatrix4fv(solidLoc.uModel, false, _m);
     gl.uniform3fv(solidLoc.uBaseColor, skin);
@@ -1986,14 +1986,14 @@
     gl.uniform3f(solidLoc.uEmissive, 0.05, 0.03, 0.02);
     gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
     const fx = Math.cos(p.angle), fz = Math.sin(p.angle);
-    compose(_m, p.x - fx*0.1, 0.3, p.z - fz*0.1, 0, Math.PI/2 - p.angle, 0.5, 0.6, 0.35);
+    compose(_m,p.x-fx*0.1,groundY+0.3,p.z-fz*0.1,0,Math.PI/2-p.angle,0.5,0.6,0.35);
     gl.uniformMatrix4fv(solidLoc.uModel, false, _m);
     gl.uniform3f(solidLoc.uBaseColor, 0.08, 0.12, 0.18);
     gl.uniform3f(solidLoc.uEmissive, 0.02, 0.04, 0.08);
     gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
     if (p.gunArmed) {
       const gx = p.x + fx * 0.7, gz = p.z + fz * 0.7;
-      compose(_m, gx, 1.0, gz, 0, Math.PI/2 - p.angle, 0.12, 0.12, 0.6);
+      compose(_m,gx,groundY+1.0,gz,0,Math.PI/2-p.angle,0.12,0.12,0.6);
       gl.uniformMatrix4fv(solidLoc.uModel, false, _m);
       gl.uniform3fv(solidLoc.uBaseColor, new Float32Array([0.05, 0.05, 0.05]));
       gl.uniform3f(solidLoc.uEmissive, 0, 0, 0);
