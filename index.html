@@ -2126,15 +2126,7 @@
     splitScreen = !splitScreen;
     this.textContent = splitScreen ? 'ON' : 'OFF';
   });
-  document.getElementById('toggle-quality').addEventListener('click', function () {
-    const modes = ['auto', 'high', 'low'];
-    qualityMode = modes[(modes.indexOf(qualityMode) + 1) % modes.length];
-    if (qualityMode === 'high') qualityDPR = maxDPR;
-    else if (qualityMode === 'low') qualityDPR = 0.75;
-    else qualityDPR = Math.min(1,maxDPR);
-    graphics.scale=qualityDPR;graphics.preset='custom';resizeCanvas();saveGraphics();
-    this.textContent = qualityMode.toUpperCase();
-  });
+  // The old toggle-quality button was replaced by the graphics preset and render-scale controls.
   document.getElementById('graphics-preset').addEventListener('change',e=>applyGraphicsPreset(e.target.value));
   document.getElementById('graphics-scale').addEventListener('input',e=>{
     graphics.scale=Number(e.target.value);graphics.preset='custom';qualityDPR=graphics.scale;qualityMode='manual';resizeCanvas();saveGraphics();syncGraphicsUI();
