@@ -36,7 +36,8 @@ There is no separate game installer required for the browser version.
 | Key / input | Action |
 | --- | --- |
 | **W / A / S / D** | Move or drive |
-| **Space** | Jump on foot; handbrake while driving; shoot when armed |
+| **Space** | Jump on foot; handbrake while driving |
+| **Mouse click** | Shoot when armed |
 | **E** | Enter or exit a vehicle; interact with a shop |
 | **F** | Draw or holster your weapon |
 | **Mouse click** | Shoot when armed |
