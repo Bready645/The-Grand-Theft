@@ -48,6 +48,18 @@
 
   .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 40%, rgba(10,24,46,.6), rgba(2,3,8,.98)); opacity: 0; pointer-events: none; transition: opacity .4s ease; z-index: 20; padding: 20px; overflow: hidden; }
   .screen.show { opacity: 1; pointer-events: auto; }
+  #gun-store-panel { position: fixed; inset: 0; z-index: 26; display: none; align-items: center; justify-content: center; padding: 18px; background: rgba(2,5,12,.82); pointer-events: auto; }
+  #gun-store-panel.show { display: flex; }
+  .gun-store-card { width: min(520px, 94vw); max-height: 88vh; overflow: auto; padding: 24px; background: #0b1422; border: 1px solid rgba(210,220,230,.35); border-radius: 14px; color: #edf5ff; box-shadow: 0 18px 60px rgba(0,0,0,.55); }
+  .gun-store-card h2 { font-size: 22px; letter-spacing: .16em; margin-bottom: 8px; }
+  .gun-store-card p { color: #a9b8ca; font-size: 13px; margin-bottom: 14px; }
+  .gun-store-balance { font-weight: 800; color: #9effae !important; }
+  .gun-store-section { margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.12); }
+  .gun-store-section h3 { font-size: 11px; letter-spacing: .2em; color: #9eb4cb; margin-bottom: 9px; }
+  .gun-store-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .gun-store-actions button { padding: 11px 12px; border: 1px solid rgba(170,195,220,.25); border-radius: 8px; background: #17283c; color: #f2f7ff; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .gun-store-actions button:hover { background: #223b55; }
+  .gun-store-close { width: 100%; margin-top: 18px; padding: 12px; border: 0; border-radius: 8px; background: #d4e4f2; color: #08111c; font-weight: 800; cursor: pointer; }
 
   #loading .loading-title { font-size: clamp(24px, 6vw, 48px); font-weight: 800; letter-spacing: .18em; color: #eafcff; text-shadow: 0 0 14px #25d7ff, 0 0 50px #0a8cff; margin-bottom: 40px; animation: pulse 2.4s ease-in-out infinite; }
   @keyframes pulse { 0%,100% { text-shadow: 0 0 14px #25d7ff, 0 0 50px #0a8cff, 0 0 100px #0a4cff; } 50% { text-shadow: 0 0 22px #8ff4ff, 0 0 80px #25d7ff, 0 0 140px #0a8cff; } }
@@ -103,6 +115,19 @@
 
 <div id="notif"></div>
 <div id="shop-hint"></div>
+<div id="gun-store-panel" aria-hidden="true"><div class="gun-store-card">
+  <h2>GUN STORE</h2><p>Browse equipment, buy weapons, and restock ammunition.</p>
+  <p class="gun-store-balance" id="gun-store-balance">BALANCE: $500</p>
+  <p id="gun-store-inventory">PISTOL AMMO: 120 · SHOTGUN AMMO: 0 · SMG AMMO: 0</p>
+  <div class="gun-store-section"><h3>WEAPONS</h3><div class="gun-store-actions">
+    <button data-gun-action="buy-shotgun">Buy Shotgun · $350</button><button data-gun-action="buy-smg">Buy SMG · $500</button>
+    <button data-gun-action="equip-pistol">Equip Pistol</button><button data-gun-action="equip-shotgun">Equip Shotgun</button><button data-gun-action="equip-smg">Equip SMG</button>
+  </div></div>
+  <div class="gun-store-section"><h3>AMMUNITION</h3><div class="gun-store-actions">
+    <button data-gun-action="ammo-pistol">Pistol +60 · $40</button><button data-gun-action="ammo-shotgun">Shotgun +12 · $80</button><button data-gun-action="ammo-smg">SMG +60 · $100</button>
+  </div></div>
+  <button class="gun-store-close" id="gun-store-close">CLOSE STORE</button>
+</div></div>
 
 <canvas id="minimap" width="150" height="150"></canvas>
 <div id="crosshair"></div>
