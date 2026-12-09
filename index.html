@@ -426,8 +426,6 @@
     }
     return createTexFromCanvas(c, false);
   }
-  const facadeTexes = [makeFacade(210, true), makeFacade(280, true), makeFacade(30, false), makeFacade(0, false), makeFacade(190, true), makeFacade(45, false)];
-
   // ============ WORLD ============
   // Fixed 25x25 authored city plan: r homes, c shops, o offices, i industry, p civic.
   const CITY_PLAN = [
@@ -926,9 +924,11 @@
     const rx = -fz, rz = fx;
     let vF = car.vx * fx + car.vz * fz, vL = car.vx * rx + car.vz * rz;
     let driveF = 0;
-    if (input.throttle > 0) driveF = ACCEL * input.throttle;
-    else if (input.throttle < 0) driveF = -BRAKE;
-    else driveF = -Math.sign(vF) * 10;
+    if (input.throttle > 0) driveF = ACCEL * Math.min(1,input.throttle);
+    else if (input.throttle < 0) {
+      const brakeInput = Math.min(1,-input.throttle);
+      driveF = Math.abs(vF) > 2 ? -Math.sign(vF) * BRAKE * brakeInput : -ACCEL * 0.58 * brakeInput;
+    } else driveF = -Math.sign(vF) * 12;
     const safeVF = Math.max(Math.abs(vF), 5);
     const frontSlip = Math.atan2(vL, safeVF) - car.steerAngle * 0.6;
     const rearSlip = Math.atan2(vL, safeVF);
@@ -1419,7 +1419,7 @@
     for (let i=1;i<=16;i++) {
       const t=i/16, sx=lerp(entity.x,desiredPos[0],t), sz=lerp(entity.z,desiredPos[2],t);
       if (pointInBuilding(sx,sz,0.8)) {
-        const safeT=Math.max(0.12,t-0.09);
+        const safeT=Math.max(0.025,t-0.075);
         desiredPos=[lerp(entity.x,desiredPos[0],safeT),actualHeight,lerp(entity.z,desiredPos[2],safeT)];
         break;
       }
@@ -1435,7 +1435,8 @@
         rig.look[i] = lerp(rig.look[i], desiredLook[i], kLook);
       }
     }
-    if (rig.pos[1] < 3) rig.pos[1] = 3;
+    if(pointInBuilding(rig.pos[0],rig.pos[2],0.55)){rig.pos[0]=desiredPos[0];rig.pos[2]=desiredPos[2];}
+    if (rig.pos[1] < 2.6) rig.pos[1] = 2.6;
   }
 
   // ============ FRUSTUM ============
@@ -1576,24 +1577,6 @@
       gl.uniformMatrix4fv(solidLoc.uModel, false, _m);
       gl.uniform3fv(solidLoc.uBaseColor, wallColor);
       gl.uniform3fv(solidLoc.uEmissive, wallEmissive);
-      gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
-    }
-  }
-  function drawShopPads(vp, camPos) {
-    setSolidCommon(vp, camPos); bindCubeAttribs();
-    gl.uniform1f(solidLoc.uUseTexture, 0.0);
-    for (const shop of shops) {
-      const isHealth = shop.type === 'health';
-      const pulse = 0.7 + 0.3 * Math.sin(performance.now() * 0.004);
-      compose(_m, shop.x, 0.15, shop.z, 0, 0, 10, 0.3, 10);
-      gl.uniformMatrix4fv(solidLoc.uModel, false, _m);
-      if (isHealth) { gl.uniform3f(solidLoc.uBaseColor, 0.1, 0.4, 0.15); gl.uniform3f(solidLoc.uEmissive, 0.2 * pulse, 1.8 * pulse, 0.4 * pulse); }
-      else { gl.uniform3f(solidLoc.uBaseColor, 0.4, 0.15, 0.05); gl.uniform3f(solidLoc.uEmissive, 1.8 * pulse, 0.9 * pulse, 0.2 * pulse); }
-      gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
-      compose(_m, shop.x, 4, shop.z, 0, 0, 1, 6, 1);
-      gl.uniformMatrix4fv(solidLoc.uModel, false, _m);
-      if (isHealth) gl.uniform3f(solidLoc.uEmissive, 0.3 * pulse, 2.2 * pulse, 0.5 * pulse);
-      else gl.uniform3f(solidLoc.uEmissive, 2.2 * pulse, 1.0 * pulse, 0.2 * pulse);
       gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
     }
   }
@@ -1822,13 +1805,6 @@
     const onFootArmed = players.some(p => p.onFoot && p.entity.gunArmed);
     crosshair.classList.toggle('show', onFootArmed);
     mouseHint.style.display = (running && players.length === 1 && !mouseLocked) ? 'block' : 'none';
-    let nearShop = null;
-    if (p.onFoot) {
-      for (const shop of shops) {
-        const d = Math.hypot(p.entity.x - shop.x, p.entity.z - shop.z);
-        if (d < shop.radius) { nearShop = shop; break; }
-      }
-    }
     if(p.insideBuilding){shopHint.classList.add('show');shopHint.innerHTML=p.insideBuilding.shopType?'<b>SHOP INTERIOR</b><br>WALK TO THE COUNTER · PRESS E TO BUY<br>PRESS E AT THE DOOR TO EXIT':'<b>BUILDING INTERIOR</b><br>PRESS E AT THE DOOR TO EXIT';}
     else {let nearDoor=null,doorDist=4.2;if(p.onFoot)for(const b of buildings){const d=Math.hypot(p.entity.x-b.cx,p.entity.z-(b.maxZ+2));if(d<doorDist){doorDist=d;nearDoor=b;}}
       if(nearDoor){shopHint.classList.add('show');shopHint.innerHTML='<b>'+(nearDoor.shopType==='health'?'HEALTH CLINIC':nearDoor.shopType==='weapon'?'WEAPON STORE':'BUILDING')+'</b><br>PRESS E TO ENTER';}else shopHint.classList.remove('show');}
