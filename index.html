@@ -82,6 +82,20 @@
   .toggle-btn { font-family: inherit; font-size: 12px; font-weight: 800; letter-spacing: .18em; color: #041018; background: linear-gradient(180deg, #9df7ff, #25c8ff); border: none; border-radius: 6px; padding: 8px 18px; cursor: pointer; box-shadow: 0 0 14px rgba(56,232,255,.4); min-width: 90px; }
   .toggle-btn:hover { box-shadow: 0 0 24px rgba(56,232,255,.8); }
 
+
+  .settings-list { max-height: 62vh; overflow-y: auto; padding: 2px 5px; }
+  .setting-row select,.setting-row input { max-width: 180px; accent-color:#38e8ff; }
+  .setting-row select { background:#0a1728;color:#eafcff;border:1px solid rgba(56,232,255,.35);border-radius:6px;padding:8px;font:inherit; }
+  .setting-row input[type="range"] { width:140px; }
+  .setting-note { color:#66839d;font-size:10px;letter-spacing:.12em;line-height:1.6;text-align:center;max-width:420px; }
+  #mod-menu { position:fixed; inset:0; z-index:45; display:none; align-items:center; justify-content:center; padding:18px; background:rgba(0,3,9,.88); pointer-events:auto; }
+  #mod-menu.show { display:flex; }
+  .mod-card { width:min(540px,94vw); max-height:88vh; overflow:auto; padding:24px; background:linear-gradient(145deg,#101d2d,#060b13); border:1px solid rgba(56,232,255,.55); border-radius:12px; color:#eafcff; box-shadow:0 20px 80px rgba(0,0,0,.65); }
+  .mod-card h2 { letter-spacing:.2em; margin-bottom:8px; }
+  .mod-card p { color:#8fb6d6; font-size:12px; margin-bottom:14px; }
+  .mod-actions { display:grid;grid-template-columns:1fr 1fr;gap:9px; }
+  .mod-actions button { padding:12px 10px;background:#13273b;color:#eafcff;border:1px solid rgba(56,232,255,.25);border-radius:7px;font:inherit;font-size:11px;font-weight:800;letter-spacing:.08em;cursor:pointer; }
+  .mod-actions button.active { background:#15556a;border-color:#68f0ff;color:white; }
   #hint-panel { position: fixed; left: 22px; bottom: 22px; font-size: 10px; letter-spacing: .12em; color: #4d6884; line-height: 1.9; z-index: 6; pointer-events: none; text-shadow: 0 0 6px rgba(0,0,0,.8); max-width: 320px; }
   #hint-panel b { color: #8fb6d6; }
   #mouse-hint { display: none; margin-top: 6px; color: #ffd166; font-weight: 800; letter-spacing: .2em; text-shadow: 0 0 10px rgba(255,183,3,.6); }
@@ -162,10 +176,27 @@
   <div class="menu-title" style="font-size: clamp(24px, 6vw, 44px)">SETTINGS</div>
   <div class="settings-list">
     <div class="setting-row"><span>SPLIT SCREEN</span><button class="toggle-btn" id="toggle-split">OFF</button></div>
-    <div class="setting-row"><span>RENDER SCALE</span><button class="toggle-btn" id="toggle-quality">AUTO</button></div>
+    <div class="setting-row"><span>GRAPHICS PRESET</span><select id="graphics-preset"><option value="performance">PERFORMANCE</option><option value="balanced" selected>BALANCED</option><option value="high">HIGH</option><option value="ultra">ULTRA</option><option value="cinematic">CINEMATIC</option><option value="custom">CUSTOM</option></select></div>
+    <div class="setting-row"><span>RENDER SCALE</span><input id="graphics-scale" type="range" min="0.65" max="2" step="0.05" value="1"><b id="graphics-scale-value">1.00x</b></div>
+    <div class="setting-row"><span>POST FX / BLOOM</span><button class="toggle-btn" id="graphics-bloom">ON</button></div>
+    <div class="setting-row"><span>FILM GRAIN</span><button class="toggle-btn" id="graphics-grain">ON</button></div>
+    <div class="setting-row"><span>CHROMATIC FX</span><button class="toggle-btn" id="graphics-chroma">ON</button></div>
+    <div class="setting-row"><span>FOG</span><button class="toggle-btn" id="graphics-fog">ON</button></div>
+    <div class="setting-row"><span>MOD MENU KEY</span><input id="modmenu-key" type="password" autocomplete="off" placeholder="ENTER ACCESS KEY" style="width:150px"></div>
+    <div class="setting-note">Graphics changes save automatically. Higher presets may reduce FPS on weaker computers.</div>
   </div>
   <button class="menu-btn secondary" data-action="back">BACK</button>
 </div>
+<div id="mod-menu"><div class="mod-card">
+  <h2>DEVELOPER MOD MENU</h2><p>Local gameplay modifiers. Changes apply immediately and reset when the page reloads.</p>
+  <div class="mod-actions">
+    <button data-mod="invincible">INVINCIBILITY: OFF</button>
+    <button data-mod="infiniteAmmo">INFINITE AMMO: OFF</button>
+    <button data-mod="noPolice">DISABLE POLICE: OFF</button>
+    <button data-mod="superSpeed">VEHICLE BOOST: OFF</button>
+  </div>
+  <button class="menu-btn secondary" id="mod-close" style="width:100%;margin-top:16px">CLOSE MOD MENU</button>
+</div></div>
 
 <script>
 (function () {
@@ -201,7 +232,32 @@
   let qualityMode = 'auto';
   let qualityDPR = 1.0;
   const maxDPR = Math.min(window.devicePixelRatio || 1, 2);
+  const GRAPHICS_KEY = 'tgt_graphics_v2';
+  const MOD_ACCESS_KEY = 'TGT-OVERRIDE-645';
+  const graphics = { preset:'balanced', bloom:true, grain:true, chroma:true, fog:true, scale:1 };
+  const modOptions = { invincible:false, infiniteAmmo:false, noPolice:false, superSpeed:false };
   let mouseLocked = false;
+  try { Object.assign(graphics, JSON.parse(localStorage.getItem(GRAPHICS_KEY)||'{}')); } catch(e) {}
+  function saveGraphics(){ try{localStorage.setItem(GRAPHICS_KEY,JSON.stringify(graphics));}catch(e){} }
+  function applyGraphicsPreset(name){
+    const presets={performance:{scale:.75,bloom:false,grain:false,chroma:false,fog:false},balanced:{scale:1,bloom:true,grain:true,chroma:false,fog:true},high:{scale:1.25,bloom:true,grain:true,chroma:true,fog:true},ultra:{scale:1.5,bloom:true,grain:true,chroma:true,fog:true},cinematic:{scale:2,bloom:true,grain:true,chroma:true,fog:true}};
+    if(presets[name])Object.assign(graphics,presets[name]);
+    graphics.preset=name;qualityMode='manual';qualityDPR=clamp(graphics.scale,.65,2);resizeCanvas();saveGraphics();syncGraphicsUI();
+  }
+  function syncGraphicsUI(){
+    const preset=document.getElementById('graphics-preset');if(preset)preset.value=graphics.preset;
+    const scale=document.getElementById('graphics-scale');if(scale)scale.value=graphics.scale;
+    const value=document.getElementById('graphics-scale-value');if(value)value.textContent=Number(graphics.scale).toFixed(2)+'x';
+    for(const [id,key] of [['graphics-bloom','bloom'],['graphics-grain','grain'],['graphics-chroma','chroma'],['graphics-fog','fog']]){
+      const b=document.getElementById(id);if(b){b.textContent=graphics[key]?'ON':'OFF';b.classList.toggle('active',!!graphics[key]);}
+    }
+  }
+  function toggleMod(key){
+    modOptions[key]=!modOptions[key];
+    const b=document.querySelector('[data-mod="'+key+'"]');
+    if(b){const names={invincible:'INVINCIBILITY',infiniteAmmo:'INFINITE AMMO',noPolice:'DISABLE POLICE',superSpeed:'VEHICLE BOOST'};b.textContent=names[key]+': '+(modOptions[key]?'ON':'OFF');b.classList.toggle('active',modOptions[key]);}
+    if(key==='noPolice'&&modOptions.noPolice){cops.length=0;helis.length=0;copBullets.length=0;heat=0;hasCommittedCrime=false;}
+  }
 
   // ============ MATH ============
   function mat4() { return new Float32Array(16); }
@@ -247,8 +303,8 @@
   const errorEl = document.getElementById('error');
   const canvas = document.createElement('canvas');
   container.appendChild(canvas);
-  const gl = canvas.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'high-performance' }) ||
-             canvas.getContext('experimental-webgl', { antialias: false, alpha: false, powerPreference: 'high-performance' });
+  const gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' }) ||
+             canvas.getContext('experimental-webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' });
   if (!gl) { errorEl.style.display = 'flex'; return; }
 
   let fpsSamples = new Float32Array(30), fpsIdx = 0, fpsCount = 0;
@@ -257,6 +313,7 @@
     canvas.height = Math.round(innerHeight * qualityDPR);
     canvas.style.width = innerWidth + 'px';
     canvas.style.height = innerHeight + 'px';
+    if(typeof resizePostTarget==='function')resizePostTarget();
   }
   function recordFPS(dt) {
     if (dt <= 0) return;
@@ -307,7 +364,12 @@
       vec4 texColor = uUseTexture > 0.5 ? texture2D(uTexture, vUV) : vec4(1.0);
       vec3 N = normalize(vNormal);
       float diff = max(dot(N, normalize(-uLightDir)), 0.0);
+      vec3 viewDir = normalize(uCamPos - vWorldPos);
+      vec3 halfDir = normalize(normalize(-uLightDir) + viewDir);
+      float specular = pow(max(dot(N, halfDir), 0.0), 28.0) * 0.16;
+      float rim = pow(1.0 - max(dot(N, viewDir), 0.0), 3.0) * 0.035;
       vec3 color = uBaseColor * texColor.rgb * (uAmbient + uLightColor * diff) + uEmissive * texColor.rgb;
+      color += uLightColor * specular + vec3(0.12,0.2,0.28) * rim;
       float d = length(uCamPos - vWorldPos);
       float fog = clamp(1.0 - exp(-uFogDensity * uFogDensity * d * d), 0.0, 1.0);
       gl_FragColor = vec4(mix(color, uFogColor, fog), 1.0);
@@ -336,6 +398,63 @@
   const solidProg = createProgram(solidVS, solidFS);
   const lineProg = createProgram(lineVS, lineFS);
   const pointProg = createProgram(pointVS, pointFS);
+  // Full-screen cinematic post-processing pass (soft bloom, film grain, vignette and subtle lens separation).
+  const postVS = `
+    attribute vec2 aPos; varying vec2 vUV;
+    void main(){vUV=aPos*0.5+0.5;gl_Position=vec4(aPos,0.0,1.0);}
+  `;
+  const postFS = `
+    precision mediump float; varying vec2 vUV;
+    uniform sampler2D uScene; uniform vec2 uResolution; uniform float uTime;
+    uniform float uBloom,uGrain,uChroma,uVignette;
+    float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+    void main(){
+      vec2 uv=vUV; vec2 px=1.0/uResolution;
+      float aberr=uChroma*0.0018;
+      vec3 col;
+      col.r=texture2D(uScene,uv+vec2(aberr,0.0)).r;
+      col.g=texture2D(uScene,uv).g;
+      col.b=texture2D(uScene,uv-vec2(aberr,0.0)).b;
+      vec3 glow=vec3(0.0);
+      for(int x=-2;x<=2;x++)for(int y=-2;y<=2;y++){
+        vec3 sampleCol=texture2D(uScene,uv+vec2(float(x),float(y))*px*2.0).rgb;
+        glow+=max(sampleCol-vec3(0.62),vec3(0.0));
+      }
+      col+=glow*(uBloom*0.035);
+      col=col/(col+vec3(0.72));
+      col=pow(max(col,vec3(0.0)),vec3(0.92));
+      float vig=1.0-uVignette*0.42*dot(uv-0.5,uv-0.5)*2.2;
+      col*=vig;
+      float grain=(hash(uv*uResolution+uTime*60.0)-0.5)*uGrain*0.055;
+      col+=grain;
+      gl_FragColor=vec4(col,1.0);
+    }
+  `;
+  const postProg=createProgram(postVS,postFS);
+  const postLoc={aPos:gl.getAttribLocation(postProg,'aPos'),uScene:gl.getUniformLocation(postProg,'uScene'),uResolution:gl.getUniformLocation(postProg,'uResolution'),uTime:gl.getUniformLocation(postProg,'uTime'),uBloom:gl.getUniformLocation(postProg,'uBloom'),uGrain:gl.getUniformLocation(postProg,'uGrain'),uChroma:gl.getUniformLocation(postProg,'uChroma'),uVignette:gl.getUniformLocation(postProg,'uVignette')};
+  const postBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,postBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+  let postTexture=null,postFramebuffer=null,postDepth=null;
+  function resizePostTarget(){
+    if(postTexture)gl.deleteTexture(postTexture);if(postFramebuffer)gl.deleteFramebuffer(postFramebuffer);if(postDepth)gl.deleteRenderbuffer(postDepth);
+    postTexture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,postTexture);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,canvas.width,canvas.height,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    postFramebuffer=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,postFramebuffer);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,postTexture,0);
+    postDepth=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,postDepth);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,canvas.width,canvas.height);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,postDepth);
+    if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)console.warn('TGT post-processing framebuffer unavailable; using direct rendering.');
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  }
+  function drawPostProcess(time){
+    if(!postFramebuffer||!postProg)return;
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.disable(gl.BLEND);gl.disable(gl.SCISSOR_TEST);
+    gl.viewport(0,0,canvas.width,canvas.height);gl.useProgram(postProg);
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,postTexture);gl.uniform1i(postLoc.uScene,0);
+    gl.uniform2f(postLoc.uResolution,canvas.width,canvas.height);gl.uniform1f(postLoc.uTime,time);
+    gl.uniform1f(postLoc.uBloom,graphics.bloom?1:0);gl.uniform1f(postLoc.uGrain,graphics.grain?1:0);
+    gl.uniform1f(postLoc.uChroma,graphics.chroma?1:0);gl.uniform1f(postLoc.uVignette,1);
+    gl.bindBuffer(gl.ARRAY_BUFFER,postBuf);gl.enableVertexAttribArray(postLoc.aPos);gl.vertexAttribPointer(postLoc.aPos,2,gl.FLOAT,false,0,0);
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);
+  }
 
   const solidLoc = {
     aPos: gl.getAttribLocation(solidProg, 'aPos'), aNormal: gl.getAttribLocation(solidProg, 'aNormal'), aUV: gl.getAttribLocation(solidProg, 'aUV'),
@@ -969,8 +1088,8 @@
     const e = player.entity;
     if (!e.gunArmed || e.gunCooldown > 0) return;
     const wep = WEAPONS[player.currentWeapon];
-    if ((player.ammo[player.currentWeapon] || 0) <= 0) { showNotification('OUT OF AMMO · VISIT THE GUN STORE','bad'); e.gunCooldown = 0.4; return; }
-    player.ammo[player.currentWeapon]--;
+    if (!modOptions.infiniteAmmo && (player.ammo[player.currentWeapon] || 0) <= 0) { showNotification('OUT OF AMMO · VISIT THE GUN STORE','bad'); e.gunCooldown = 0.4; return; }
+    if(!modOptions.infiniteAmmo)player.ammo[player.currentWeapon]--;
     e.gunCooldown = wep.cooldown;
     saveGame();
     let dx = player.rig.look[0] - player.rig.pos[0];
@@ -1004,7 +1123,7 @@
     const fx = Math.cos(car.angle), fz = Math.sin(car.angle);
     const rx = -fz, rz = fx;
     let vF = car.vx * fx + car.vz * fz, vL = car.vx * rx + car.vz * rz;
-    const throttle = clamp(input.throttle, -1, 1);
+    const throttle = clamp(input.throttle * (modOptions.superSpeed ? 1.65 : 1), -1, 1);
     let driveF = 0;
     if (throttle > 0) {
       driveF = 38 * throttle * clamp(1 - Math.max(0, vF) / 88, 0.12, 1);
@@ -1274,6 +1393,7 @@
   }
 
   function updatePolice(dt, target) {
+    if(modOptions.noPolice){cops.length=0;helis.length=0;copBullets.length=0;heat=0;return;}
     if (!hasCommittedCrime) return;
     let copCount = 0, swatCount = 0, tankCount = 0;
     for (let i = 0; i < cops.length; i++) {
@@ -1432,6 +1552,7 @@
 
   // ============ PLAYER DAMAGE / DEATH ============
   function damagePlayer(player, amount) {
+    if(modOptions.invincible)return;
     player.health -= amount;
     player.timeSinceDamage = 0;
     if (player.health <= 0) {
@@ -1580,7 +1701,7 @@
     gl.uniform3fv(solidLoc.uAmbient, ambient);
     gl.uniform3fv(solidLoc.uCamPos, camPos);
     gl.uniform3fv(solidLoc.uFogColor, fogColor);
-    gl.uniform1f(solidLoc.uFogDensity, 0.0028);
+    gl.uniform1f(solidLoc.uFogDensity, graphics.fog ? 0.0028 : 0.00025);
     gl.uniform1i(solidLoc.uTexture, 0);
   }
   function bindCubeAttribs() {
@@ -2010,9 +2131,31 @@
     qualityMode = modes[(modes.indexOf(qualityMode) + 1) % modes.length];
     if (qualityMode === 'high') qualityDPR = maxDPR;
     else if (qualityMode === 'low') qualityDPR = 0.75;
-    resizeCanvas();
+    else qualityDPR = Math.min(1,maxDPR);
+    graphics.scale=qualityDPR;graphics.preset='custom';resizeCanvas();saveGraphics();
     this.textContent = qualityMode.toUpperCase();
   });
+  document.getElementById('graphics-preset').addEventListener('change',e=>applyGraphicsPreset(e.target.value));
+  document.getElementById('graphics-scale').addEventListener('input',e=>{
+    graphics.scale=Number(e.target.value);graphics.preset='custom';qualityDPR=graphics.scale;qualityMode='manual';resizeCanvas();saveGraphics();syncGraphicsUI();
+  });
+  for(const [id,key] of [['graphics-bloom','bloom'],['graphics-grain','grain'],['graphics-chroma','chroma'],['graphics-fog','fog']]){
+    document.getElementById(id).addEventListener('click',()=>{graphics[key]=!graphics[key];graphics.preset='custom';saveGraphics();syncGraphicsUI();});
+  }
+  document.getElementById('modmenu-key').addEventListener('keydown',e=>{
+    if(e.key!=='Enter')return;
+    if(e.target.value===MOD_ACCESS_KEY){
+      document.getElementById('mod-menu').classList.add('show');e.target.value='';
+      document.getElementById('settings-menu').classList.remove('show');
+      appState='modmenu';
+    }else{e.target.value='';e.target.placeholder='INVALID ACCESS KEY';}
+  });
+  document.querySelectorAll('[data-mod]').forEach(b=>b.addEventListener('click',()=>toggleMod(b.dataset.mod)));
+  document.getElementById('mod-close').addEventListener('click',()=>{
+    document.getElementById('mod-menu').classList.remove('show');
+    if(appState==='modmenu'){appState='settings';document.getElementById('settings-menu').classList.add('show');}
+  });
+  syncGraphicsUI();
 
   // ============ MAIN LOOP ============
   let lastTime = 0;
@@ -2103,6 +2246,8 @@
 
   function renderFrame(flashTime) {
     currentTex = null;
+    if(postFramebuffer)gl.bindFramebuffer(gl.FRAMEBUFFER,postFramebuffer);
+    gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);
     gl.disable(gl.SCISSOR_TEST);
     gl.clearColor(fogColor[0], fogColor[1], fogColor[2], 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -2126,6 +2271,8 @@
       const vp = mat4Mul(mat4(), proj, view);
       drawWorld(vp, camPos, flashTime);
     }
+    if(postFramebuffer)drawPostProcess(flashTime);
+    else gl.bindFramebuffer(gl.FRAMEBUFFER,null);
   }
 
   const _vp = mat4();
@@ -2137,7 +2284,10 @@
   }
 
   window.addEventListener('resize', resizeCanvas);
+  qualityDPR=clamp(Number(graphics.scale)||1,.65,2);
+  qualityMode='manual';
   resizeCanvas();
+  syncGraphicsUI();
   buildCity();
   runLoading();
   requestAnimationFrame(loop);
