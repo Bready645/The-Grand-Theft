@@ -1,0 +1,30 @@
+name: Validate TGT inline JavaScript
+
+on:
+  push:
+    branches:
+      - "**"
+
+jobs:
+  syntax-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Extract inline scripts and check JavaScript syntax
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script\b[^>]*>([\s\S]*?)</script>", html, flags=re.I)
+          if not scripts:
+              raise SystemExit("No inline scripts found in index.html")
+          Path("/tmp/tgt-inline.js").write_text("\n".join(scripts), encoding="utf-8")
+          PY
+          node --check /tmp/tgt-inline.js
