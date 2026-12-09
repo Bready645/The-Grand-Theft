@@ -48,6 +48,18 @@
 
   .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 40%, rgba(10,24,46,.6), rgba(2,3,8,.98)); opacity: 0; pointer-events: none; transition: opacity .4s ease; z-index: 20; padding: 20px; overflow: hidden; }
   .screen.show { opacity: 1; pointer-events: auto; }
+  #gun-store-panel { position: fixed; inset: 0; z-index: 26; display: none; align-items: center; justify-content: center; padding: 18px; background: rgba(2,5,12,.82); pointer-events: auto; }
+  #gun-store-panel.show { display: flex; }
+  .gun-store-card { width: min(520px, 94vw); max-height: 88vh; overflow: auto; padding: 24px; background: #0b1422; border: 1px solid rgba(210,220,230,.35); border-radius: 14px; color: #edf5ff; box-shadow: 0 18px 60px rgba(0,0,0,.55); }
+  .gun-store-card h2 { font-size: 22px; letter-spacing: .16em; margin-bottom: 8px; }
+  .gun-store-card p { color: #a9b8ca; font-size: 13px; margin-bottom: 14px; }
+  .gun-store-balance { font-weight: 800; color: #9effae !important; }
+  .gun-store-section { margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.12); }
+  .gun-store-section h3 { font-size: 11px; letter-spacing: .2em; color: #9eb4cb; margin-bottom: 9px; }
+  .gun-store-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .gun-store-actions button { padding: 11px 12px; border: 1px solid rgba(170,195,220,.25); border-radius: 8px; background: #17283c; color: #f2f7ff; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .gun-store-actions button:hover { background: #223b55; }
+  .gun-store-close { width: 100%; margin-top: 18px; padding: 12px; border: 0; border-radius: 8px; background: #d4e4f2; color: #08111c; font-weight: 800; cursor: pointer; }
 
   #loading .loading-title { font-size: clamp(24px, 6vw, 48px); font-weight: 800; letter-spacing: .18em; color: #eafcff; text-shadow: 0 0 14px #25d7ff, 0 0 50px #0a8cff; margin-bottom: 40px; animation: pulse 2.4s ease-in-out infinite; }
   @keyframes pulse { 0%,100% { text-shadow: 0 0 14px #25d7ff, 0 0 50px #0a8cff, 0 0 100px #0a4cff; } 50% { text-shadow: 0 0 22px #8ff4ff, 0 0 80px #25d7ff, 0 0 140px #0a8cff; } }
@@ -103,6 +115,19 @@
 
 <div id="notif"></div>
 <div id="shop-hint"></div>
+<div id="gun-store-panel" aria-hidden="true"><div class="gun-store-card">
+  <h2>GUN STORE</h2><p>Browse equipment, buy weapons, and restock ammunition.</p>
+  <p class="gun-store-balance" id="gun-store-balance">BALANCE: $500</p>
+  <p id="gun-store-inventory">PISTOL AMMO: 120 · SHOTGUN AMMO: 0 · SMG AMMO: 0</p>
+  <div class="gun-store-section"><h3>WEAPONS</h3><div class="gun-store-actions">
+    <button data-gun-action="buy-shotgun">Buy Shotgun · $350</button><button data-gun-action="buy-smg">Buy SMG · $500</button>
+    <button data-gun-action="equip-pistol">Equip Pistol</button><button data-gun-action="equip-shotgun">Equip Shotgun</button><button data-gun-action="equip-smg">Equip SMG</button>
+  </div></div>
+  <div class="gun-store-section"><h3>AMMUNITION</h3><div class="gun-store-actions">
+    <button data-gun-action="ammo-pistol">Pistol +60 · $40</button><button data-gun-action="ammo-shotgun">Shotgun +12 · $80</button><button data-gun-action="ammo-smg">SMG +60 · $100</button>
+  </div></div>
+  <button class="gun-store-close" id="gun-store-close">CLOSE STORE</button>
+</div></div>
 
 <canvas id="minimap" width="150" height="150"></canvas>
 <div id="crosshair"></div>
@@ -480,19 +505,21 @@
         const px=-totalCity/2+BLOCK_SIZE/2+bx*BLOCK_SIZE;
         const pz=-totalCity/2+BLOCK_SIZE/2+bz*BLOCK_SIZE;
         if(Math.hypot(px,pz)<105||
-           (Math.abs(px-330)<48&&Math.abs(pz+330)<48)||(Math.abs(px+330)<48&&Math.abs(pz-330)<48)||
+           (Math.abs(px-330)<48&&Math.abs(pz+330)<48)||(Math.abs(px+330)<48&&Math.abs(pz-330)<48)||(Math.abs(px-330)<48&&Math.abs(pz-330)<48)||
            (Math.abs(Math.abs(px)-770)<52&&Math.abs(Math.abs(pz)-770)<52))continue;
         addBuilding(px,pz,kind,style,null);
       }
     }
     const health=addBuilding(330,-330,'healthShop',{w:52,d:46,h:18,hue:115,glassy:false},'health');
     const cafe=addBuilding(-330,330,'cafe',{w:52,d:46,h:20,hue:24,glassy:false},'cafe');
+    const gunStore=addBuilding(330,330,'gunStore',{w:58,d:48,h:19,hue:38,glassy:false},'gun');
     addBuilding(770,-770,'stadium',{w:96,d:88,h:20,hue:205,glassy:true},null);
     addBuilding(-770,770,'airport',{w:96,d:72,h:24,hue:190,glassy:true},null);
     addBuilding(770,770,'warehouse',{w:88,d:76,h:18,hue:42,glassy:false},null);
     addBuilding(-770,-770,'cityHall',{w:82,d:78,h:52,hue:32,glassy:false},null);
     shops[0].x=health.cx; shops[0].z=health.cz; shops[0].building=health;
     shops[1].x=cafe.cx; shops[1].z=cafe.cz; shops[1].building=cafe;
+    shops[2].x=gunStore.cx; shops[2].z=gunStore.cz; shops[2].building=gunStore;
     cityBuilt=true;
   }
   function pointInBuilding(x,z,margin) {
@@ -548,6 +575,7 @@
         next[i] = {
           money: Math.max(0, Math.floor(Number(p.money) || 0)),
           weapons: { pistol: true, shotgun: !!p.weapons.shotgun, smg: !!p.weapons.smg },
+          ammo: { pistol: p.ammo.pistol, shotgun: p.ammo.shotgun, smg: p.ammo.smg },
           currentWeapon: p.currentWeapon
         };
       }
@@ -575,6 +603,7 @@
       health: 100, maxHealth: 100,
       money: 500,
       weapons: { pistol: true, shotgun: false, smg: false },
+      ammo: { pistol: 120, shotgun: 0, smg: 0 },
       currentWeapon: 'pistol',
       timeSinceDamage: 99,
       respawnX: spawnX, respawnZ: spawnZ,
@@ -587,13 +616,17 @@
       player.weapons.smg = !!saved.weapons.smg;
       if (saved.currentWeapon && player.weapons[saved.currentWeapon]) player.currentWeapon = saved.currentWeapon;
     }
+    if (saved && saved.ammo) {
+      for (const type of ['pistol','shotgun','smg']) if (Number.isFinite(saved.ammo[type])) player.ammo[type] = Math.max(0, Math.floor(saved.ammo[type]));
+    }
     return player;
   }
 
   let freeCars = [], cops = [], helis = [], bullets = [], copBullets = [], pedestrians = [];
   const shops = [
     { type: 'health', x: 330, z: -330, radius: 9, buildingId: 'health-clinic', building: null },
-    { type: 'cafe', x: -330, z: 330, radius: 9, buildingId: 'cafe', building: null }
+    { type: 'cafe', x: -330, z: 330, radius: 9, buildingId: 'cafe', building: null },
+    { type: 'gun', x: 330, z: 330, radius: 9, buildingId: 'gun-store', building: null }
   ];
   let heat = 0;
   let hasCommittedCrime = false;
@@ -822,6 +855,44 @@
   }
 
   // ============ INTERACTIONS ============
+  let activeGunStorePlayer = null;
+  function refreshGunStorePanel() {
+    if (!activeGunStorePlayer) return;
+    const p = activeGunStorePlayer;
+    document.getElementById('gun-store-balance').textContent = 'BALANCE: $' + p.money.toLocaleString();
+    document.getElementById('gun-store-inventory').textContent = 'PISTOL AMMO: ' + p.ammo.pistol + ' · SHOTGUN AMMO: ' + p.ammo.shotgun + ' · SMG AMMO: ' + p.ammo.smg;
+  }
+  function openGunStore(player) {
+    activeGunStorePlayer = player; refreshGunStorePanel();
+    const panel = document.getElementById('gun-store-panel');
+    panel.classList.add('show'); panel.setAttribute('aria-hidden','false');
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+  function closeGunStore() {
+    const panel = document.getElementById('gun-store-panel');
+    panel.classList.remove('show'); panel.setAttribute('aria-hidden','true'); activeGunStorePlayer = null;
+  }
+  function buyGunStoreAction(action) {
+    const p = activeGunStorePlayer; if (!p) return;
+    const prices = { 'buy-shotgun':350, 'buy-smg':500, 'ammo-pistol':40, 'ammo-shotgun':80, 'ammo-smg':100 };
+    if (action.startsWith('equip-')) {
+      const type = action.slice(6);
+      if (!p.weapons[type]) { showNotification('BUY THIS WEAPON FIRST','bad'); return; }
+      p.currentWeapon = type; saveGame(); refreshGunStorePanel(); showNotification(type.toUpperCase() + ' EQUIPPED','good'); return;
+    }
+    const cost = prices[action]; if (cost == null) return;
+    if (p.money < cost) { showNotification('NOT ENOUGH MONEY','bad'); return; }
+    if (action === 'buy-shotgun') {
+      if (p.weapons.shotgun) { showNotification('SHOTGUN ALREADY OWNED','good'); return; }
+      p.weapons.shotgun = true; p.currentWeapon = 'shotgun';
+    } else if (action === 'buy-smg') {
+      if (p.weapons.smg) { showNotification('SMG ALREADY OWNED','good'); return; }
+      p.weapons.smg = true; p.currentWeapon = 'smg';
+    } else if (action === 'ammo-pistol') p.ammo.pistol += 60;
+    else if (action === 'ammo-shotgun') { if (!p.weapons.shotgun) { showNotification('BUY THE SHOTGUN FIRST','bad'); return; } p.ammo.shotgun += 12; }
+    else if (action === 'ammo-smg') { if (!p.weapons.smg) { showNotification('BUY THE SMG FIRST','bad'); return; } p.ammo.smg += 60; }
+    p.money -= cost; saveGame(); updateMoneyHud(); refreshGunStorePanel(); showNotification('PURCHASE COMPLETE -$' + cost,'good');
+  }
   function purchaseShop(player,shopType) {
     if(shopType==='health') {
       if(player.health>=player.maxHealth){showNotification('FULL HEALTH','good');return;}
@@ -829,6 +900,18 @@
       player.money-=100;player.health=player.maxHealth;
       spawnParticle(player.entity.x,1,player.entity.z,[0.3,1,0.4],{size:50,grow:4});
       showNotification('HEALED -$100','good');updateMoneyHud();saveGame();return;
+    }
+    if(shopType==='gun') {
+      if(!player.weapons.shotgun) {
+        if(player.money<350){showNotification('SHOTGUN COSTS $350','bad');return;}
+        player.money-=350;player.weapons.shotgun=true;player.currentWeapon='shotgun';
+        showNotification('SHOTGUN PURCHASED -$350','good');
+      } else if(!player.weapons.smg) {
+        if(player.money<500){showNotification('SMG COSTS $500','bad');return;}
+        player.money-=500;player.weapons.smg=true;player.currentWeapon='smg';
+        showNotification('SMG PURCHASED -$500','good');
+      } else { showNotification('ARSENAL ALREADY OWNED','good'); return; }
+      updateMoneyHud();saveGame();return;
     }
     if(player.health>=player.maxHealth){showNotification('ALREADY RESTED','good');return;}
     if(player.money<50){showNotification('NEED $50','bad');return;}
@@ -841,7 +924,7 @@
     player.insideBuilding=b; player.interiorX=totalCity*1.6+index*70;
     player.entity.x=player.interiorX;player.entity.z=0;player.entity.vx=0;player.entity.vz=0;player.entity.speed=0;
     player.camYaw=-Math.PI/2;player.camPitch=0;player.rig.init=false;
-    showNotification(b.shopType?(b.shopType==='health'?'ENTERED CLINIC':'ENTERED CAFE'):'ENTERED BUILDING','good');
+    showNotification(b.shopType?(b.shopType==='health'?'ENTERED CLINIC':b.shopType==='cafe'?'ENTERED CAFE':'ENTERED GUN STORE'):'ENTERED BUILDING','good');
   }
   function exitBuilding(player) {
     const b=player.insideBuilding;if(!b||!player.outsidePosition)return;
@@ -852,8 +935,9 @@
   }
   function tryInteract(player) {
     if(player.onFoot&&player.insideBuilding) {
+      if(document.getElementById('gun-store-panel').classList.contains('show')) return;
       const b=player.insideBuilding,e=player.entity;
-      if(b.shopType&&Math.hypot(e.x-player.interiorX,e.z+4)<5.5){purchaseShop(player,b.shopType);return;}
+      if(b.shopType&&Math.hypot(e.x-player.interiorX,e.z+4)<5.5){if(b.shopType==='gun')openGunStore(player);else purchaseShop(player,b.shopType);return;}
       if(e.z>7.2&&Math.abs(e.x-player.interiorX)<5){exitBuilding(player);return;}
       showNotification(b.shopType?'GO TO THE COUNTER OR EXIT':'GO TO THE EXIT','bad');return;
     }
@@ -885,7 +969,10 @@
     const e = player.entity;
     if (!e.gunArmed || e.gunCooldown > 0) return;
     const wep = WEAPONS[player.currentWeapon];
+    if ((player.ammo[player.currentWeapon] || 0) <= 0) { showNotification('OUT OF AMMO · VISIT THE GUN STORE','bad'); e.gunCooldown = 0.4; return; }
+    player.ammo[player.currentWeapon]--;
     e.gunCooldown = wep.cooldown;
+    saveGame();
     let dx = player.rig.look[0] - player.rig.pos[0];
     let dy = player.rig.look[1] - player.rig.pos[1];
     let dz = player.rig.look[2] - player.rig.pos[2];
@@ -910,35 +997,35 @@
   // ============ PHYSICS ============
   function updateCarPhysics(car, input, dt) {
     const speed = Math.hypot(car.vx, car.vz);
-    const speedSteer = 1.0 - clamp(speed / 130, 0, 0.55);
-    const targetSteer = input.steer * 0.68 * speedSteer;
-    car.steerAngle += (targetSteer - car.steerAngle) * (1 - Math.exp(-dt * 9));
+    const speedFactor = clamp(speed / 92, 0, 1);
+    const maxSteer = lerp(0.62, 0.13, speedFactor);
+    const targetSteer = input.steer * maxSteer;
+    car.steerAngle += (targetSteer - car.steerAngle) * (1 - Math.exp(-dt * 7.5));
     const fx = Math.cos(car.angle), fz = Math.sin(car.angle);
     const rx = -fz, rz = fx;
     let vF = car.vx * fx + car.vz * fz, vL = car.vx * rx + car.vz * rz;
+    const throttle = clamp(input.throttle, -1, 1);
     let driveF = 0;
-    if (input.throttle > 0) driveF = ACCEL * Math.min(1,input.throttle);
-    else if (input.throttle < 0) {
-      const brakeInput = Math.min(1,-input.throttle);
-      driveF = Math.abs(vF) > 2 ? -Math.sign(vF) * BRAKE * brakeInput : -ACCEL * 0.58 * brakeInput;
-    } else driveF = -Math.sign(vF) * 12;
-    const safeVF = Math.max(Math.abs(vF), 5);
-    const frontSlip = Math.atan2(vL, safeVF) - car.steerAngle * 0.6;
-    const rearSlip = Math.atan2(vL, safeVF);
-    const frontLat = clamp(-frontSlip * 72, -42, 42);
-    const rearLat = clamp(-rearSlip * 72, -42, 42);
-    const rearGripUse = clamp(Math.abs(rearSlip) / 0.35, 0, 1);
-    driveF *= (1 - rearGripUse * 0.55);
-    const rearMul = input.handbrake ? 0.28 : 1.0;
-    vF += driveF * dt;
-    vL += (frontLat + rearLat * rearMul) * dt;
-    const gripDamp = input.handbrake ? 1.15 : 9.0;
-    vL *= Math.exp(-gripDamp * dt * 0.3);
-    const yaw = (frontLat * Math.cos(car.steerAngle) - rearLat * rearMul) * 0.035;
-    const steeringYaw = input.steer * (0.18 + Math.min(Math.abs(vF), 55) * 0.012) * (input.handbrake ? 1.35 : 1);
-    car.angle += (yaw + steeringYaw) * dt * Math.sign(vF || 1);
-    vF = clamp(vF, -MAX_REVERSE, MAX_SPEED);
-    vF *= Math.exp(-0.08 * dt);
+    if (throttle > 0) {
+      driveF = 38 * throttle * clamp(1 - Math.max(0, vF) / 88, 0.12, 1);
+    } else if (throttle < 0) {
+      const brake = -throttle;
+      if (vF > 2.2) driveF = -62 * brake;
+      else if (vF < -2.2) driveF = 42 * brake;
+      else driveF = -20 * brake;
+    }
+    const rollingResistance = 1.15 * Math.sign(vF || 0);
+    const aeroDrag = 0.0038 * vF * Math.abs(vF);
+    vF += (driveF - rollingResistance - aeroDrag) * dt;
+    vF = clamp(vF, -22, 88);
+    const grip = input.handbrake ? 1.35 : lerp(5.8, 3.7, speedFactor);
+    const lateralAccel = clamp(-vL * grip, -24, 24);
+    vL += lateralAccel * dt;
+    const wheelbase = 4.1;
+    const yawRate = (Math.abs(vF) > 0.15 ? vF / wheelbase : 0) * Math.tan(car.steerAngle);
+    car.angle += yawRate * dt;
+    vL *= Math.exp(-(input.handbrake ? 0.7 : 2.4) * dt);
+    vF *= Math.exp(-0.015 * dt);
     const nfx = Math.cos(car.angle), nfz = Math.sin(car.angle);
     const nrx = -nfz, nrz = nfx;
     car.vx = nfx * vF + nrx * vL;
@@ -1726,11 +1813,13 @@
     box(x,-0.35,0,26,0.7,22,c[0]);box(x,2.5,-11,26,5,0.5,c[1]);
     box(x-13,2.5,0,0.5,5,22,c[1]);box(x+13,2.5,0,0.5,5,22,c[1]);
     box(x-7.25,2.5,11,11.5,5,0.5,c[1]);box(x+7.25,2.5,11,11.5,5,0.5,c[1]);box(x,4.45,11,3,1.1,0.5,c[1]);
-    if(b.shopType){box(x,0.75,-4,9,1.5,1.5,c[2]);box(x-8,1.5,-8,1,3,3,c[1]);box(x+8,1.5,-8,1,3,3,c[1]);box(x,2.1,-5.1,7,0.18,0.45,[0.55,0.52,0.42]);box(x,1.9,-5,5,0.28,0.22,b.shopType==='health'?[0.25,0.8,0.35]:[0.9,0.52,0.18]);}
+    if(b.shopType==='gun'){box(x,0.75,-4,9,1.5,1.5,[0.22,0.23,0.25]);box(x,2.1,-5.1,7,0.18,0.45,[0.62,0.58,0.48]);box(x-8,1.1,-8,1.2,2.2,4,[0.28,0.29,0.31]);box(x+8,1.1,-8,1.2,2.2,4,[0.28,0.29,0.31]);box(x-8,2.35,-8,0.22,0.12,3.5,[0.7,0.68,0.58]);box(x+8,2.35,-8,0.22,0.12,3.5,[0.7,0.68,0.58]);box(x-8,1.45,-8,0.7,0.22,1.6,[0.34,0.36,0.39]);box(x+8,1.45,-8,0.7,0.22,1.6,[0.34,0.36,0.39]);}
+    else if(b.shopType){box(x,0.75,-4,9,1.5,1.5,c[2]);box(x-8,1.5,-8,1,3,3,c[1]);box(x+8,1.5,-8,1,3,3,c[1]);box(x,2.1,-5.1,7,0.18,0.45,[0.55,0.52,0.42]);box(x,1.9,-5,5,0.28,0.22,b.shopType==='health'?[0.25,0.8,0.35]:[0.9,0.52,0.18]);}
     else if(b.kind==='r'){box(x-6,0.55,-5,5,1.1,3,[0.26,0.18,0.14]);box(x+5,0.45,4,4,0.9,2.5,[0.32,0.24,0.18]);}
     else if(b.kind==='o'){box(x,0.65,-4,10,1.3,2,[0.22,0.27,0.32]);for(let k=-1;k<=1;k++)box(x+k*4,1.4,-8,0.18,2.8,0.18,[0.35,0.38,0.4]);}
     else if(b.kind==='i'){box(x-5,0.7,-5,5,1.4,3,[0.30,0.28,0.22]);box(x+5,1,-7,3,2,3,[0.22,0.24,0.23]);}
     else{box(x,0.65,-4,8,1.3,2,[0.30,0.32,0.31]);box(x-8,1.3,-8,1,2.6,2,[0.28,0.30,0.31]);}
+    if(b.shopType==='gun') drawPerson({x:x,z:-8,angle:Math.PI/2,skinColor:[0.20,0.28,0.34],headColor:[0.58,0.45,0.34],gunArmed:false},vp,camPos);
     if(player.onFoot&&sphereVisible(player.entity.x,1,player.entity.z,3))drawPerson(player.entity,vp,camPos);
   }
   function drawWorld(vp,camPos,flashTime,viewer) {
@@ -1771,7 +1860,7 @@
       if (p.weapons.pistol) owned.push(p.currentWeapon === 'pistol' ? '[1]' : '1');
       if (p.weapons.shotgun) owned.push(p.currentWeapon === 'shotgun' ? '[2]' : '2');
       if (p.weapons.smg) owned.push(p.currentWeapon === 'smg' ? '[3]' : '3');
-      hudWeapon.textContent = WEAPONS[p.currentWeapon].name + '  ' + owned.join(' ');
+      hudWeapon.textContent = WEAPONS[p.currentWeapon].name + '  ' + owned.join(' ') + '  ·  ' + p.ammo[p.currentWeapon] + ' AMMO';
     } else {
       hudWeapon.textContent = 'IN VEHICLE';
     }
@@ -1798,9 +1887,9 @@
     const onFootArmed = players.some(p => p.onFoot && p.entity.gunArmed);
     crosshair.classList.toggle('show', onFootArmed);
     mouseHint.style.display = (running && players.length === 1 && !mouseLocked) ? 'block' : 'none';
-    if(p.insideBuilding){shopHint.classList.add('show');shopHint.innerHTML=p.insideBuilding.shopType?'<b>SHOP INTERIOR</b><br>WALK TO THE COUNTER · PRESS E TO BUY<br>PRESS E AT THE DOOR TO EXIT':'<b>BUILDING INTERIOR</b><br>PRESS E AT THE DOOR TO EXIT';}
+    if(p.insideBuilding){shopHint.classList.add('show');shopHint.innerHTML=p.insideBuilding.shopType==='gun'?'<b>GUN STORE</b><br>SHOTGUN $350 · SMG $500<br>WALK TO THE COUNTER · PRESS E TO BROWSE<br>PRESS E AT THE DOOR TO EXIT':p.insideBuilding.shopType?'<b>SHOP INTERIOR</b><br>WALK TO THE COUNTER · PRESS E TO BUY<br>PRESS E AT THE DOOR TO EXIT':'<b>BUILDING INTERIOR</b><br>PRESS E AT THE DOOR TO EXIT';}
     else {let nearDoor=null,doorDist=4.2;if(p.onFoot)for(const b of buildings){const d=Math.hypot(p.entity.x-b.cx,p.entity.z-(b.maxZ+2));if(d<doorDist){doorDist=d;nearDoor=b;}}
-      if(nearDoor){shopHint.classList.add('show');shopHint.innerHTML='<b>'+(nearDoor.shopType==='health'?'HEALTH CLINIC':nearDoor.shopType==='cafe'?'CAFE':'BUILDING')+'</b><br>PRESS E TO ENTER';}else shopHint.classList.remove('show');}
+      if(nearDoor){shopHint.classList.add('show');shopHint.innerHTML='<b>'+(nearDoor.shopType==='health'?'HEALTH CLINIC':nearDoor.shopType==='cafe'?'CAFE':nearDoor.shopType==='gun'?'GUN STORE':'BUILDING')+'</b><br>PRESS E TO ENTER';}else shopHint.classList.remove('show');}
   }
 
   function drawMinimap() {
@@ -1816,7 +1905,7 @@
       mmCtx.fillRect(cx + b.minX*scale, cy + b.minZ*scale, (b.maxX-b.minX)*scale, (b.maxZ-b.minZ)*scale);
     }
     for (const shop of shops) {
-      mmCtx.fillStyle = shop.type === 'health' ? '#7dff8f' : '#ffa62b';
+      mmCtx.fillStyle = shop.type === 'health' ? '#7dff8f' : shop.type === 'gun' ? '#ffcf70' : '#ffa62b';
       mmCtx.beginPath(); mmCtx.arc(cx + shop.x*scale, cy + shop.z*scale, 4, 0, TAU); mmCtx.fill();
     }
     mmCtx.fillStyle = 'rgba(200,200,220,0.4)';
@@ -1900,6 +1989,8 @@
   }
 
   document.querySelectorAll('[data-action="play"]').forEach(b => b.addEventListener('click', () => { buildCity(); startGame(); }));
+  document.getElementById('gun-store-close').addEventListener('click', closeGunStore);
+  document.querySelectorAll('[data-gun-action]').forEach(b => b.addEventListener('click', () => buyGunStoreAction(b.dataset.gunAction)));
   document.querySelectorAll('[data-action="settings"]').forEach(b => b.addEventListener('click', () => {
     appState = 'settings';
     document.getElementById('main-menu').classList.remove('show');
