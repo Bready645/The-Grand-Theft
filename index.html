@@ -480,19 +480,21 @@
         const px=-totalCity/2+BLOCK_SIZE/2+bx*BLOCK_SIZE;
         const pz=-totalCity/2+BLOCK_SIZE/2+bz*BLOCK_SIZE;
         if(Math.hypot(px,pz)<105||
-           (Math.abs(px-330)<48&&Math.abs(pz+330)<48)||(Math.abs(px+330)<48&&Math.abs(pz-330)<48)||
+           (Math.abs(px-330)<48&&Math.abs(pz+330)<48)||(Math.abs(px+330)<48&&Math.abs(pz-330)<48)||(Math.abs(px-330)<48&&Math.abs(pz-330)<48)||
            (Math.abs(Math.abs(px)-770)<52&&Math.abs(Math.abs(pz)-770)<52))continue;
         addBuilding(px,pz,kind,style,null);
       }
     }
     const health=addBuilding(330,-330,'healthShop',{w:52,d:46,h:18,hue:115,glassy:false},'health');
     const cafe=addBuilding(-330,330,'cafe',{w:52,d:46,h:20,hue:24,glassy:false},'cafe');
+    const gunStore=addBuilding(330,330,'gunStore',{w:58,d:48,h:19,hue:38,glassy:false},'gun');
     addBuilding(770,-770,'stadium',{w:96,d:88,h:20,hue:205,glassy:true},null);
     addBuilding(-770,770,'airport',{w:96,d:72,h:24,hue:190,glassy:true},null);
     addBuilding(770,770,'warehouse',{w:88,d:76,h:18,hue:42,glassy:false},null);
     addBuilding(-770,-770,'cityHall',{w:82,d:78,h:52,hue:32,glassy:false},null);
     shops[0].x=health.cx; shops[0].z=health.cz; shops[0].building=health;
     shops[1].x=cafe.cx; shops[1].z=cafe.cz; shops[1].building=cafe;
+    shops[2].x=gunStore.cx; shops[2].z=gunStore.cz; shops[2].building=gunStore;
     cityBuilt=true;
   }
   function pointInBuilding(x,z,margin) {
@@ -593,7 +595,8 @@
   let freeCars = [], cops = [], helis = [], bullets = [], copBullets = [], pedestrians = [];
   const shops = [
     { type: 'health', x: 330, z: -330, radius: 9, buildingId: 'health-clinic', building: null },
-    { type: 'cafe', x: -330, z: 330, radius: 9, buildingId: 'cafe', building: null }
+    { type: 'cafe', x: -330, z: 330, radius: 9, buildingId: 'cafe', building: null },
+    { type: 'gun', x: 330, z: 330, radius: 9, buildingId: 'gun-store', building: null }
   ];
   let heat = 0;
   let hasCommittedCrime = false;
@@ -830,6 +833,18 @@
       spawnParticle(player.entity.x,1,player.entity.z,[0.3,1,0.4],{size:50,grow:4});
       showNotification('HEALED -$100','good');updateMoneyHud();saveGame();return;
     }
+    if(shopType==='gun') {
+      if(!player.weapons.shotgun) {
+        if(player.money<350){showNotification('SHOTGUN COSTS $350','bad');return;}
+        player.money-=350;player.weapons.shotgun=true;player.currentWeapon='shotgun';
+        showNotification('SHOTGUN PURCHASED -$350','good');
+      } else if(!player.weapons.smg) {
+        if(player.money<500){showNotification('SMG COSTS $500','bad');return;}
+        player.money-=500;player.weapons.smg=true;player.currentWeapon='smg';
+        showNotification('SMG PURCHASED -$500','good');
+      } else { showNotification('ARSENAL ALREADY OWNED','good'); return; }
+      updateMoneyHud();saveGame();return;
+    }
     if(player.health>=player.maxHealth){showNotification('ALREADY RESTED','good');return;}
     if(player.money<50){showNotification('NEED $50','bad');return;}
     player.money-=50;player.health=Math.min(player.maxHealth,player.health+25);
@@ -841,7 +856,7 @@
     player.insideBuilding=b; player.interiorX=totalCity*1.6+index*70;
     player.entity.x=player.interiorX;player.entity.z=0;player.entity.vx=0;player.entity.vz=0;player.entity.speed=0;
     player.camYaw=-Math.PI/2;player.camPitch=0;player.rig.init=false;
-    showNotification(b.shopType?(b.shopType==='health'?'ENTERED CLINIC':'ENTERED CAFE'):'ENTERED BUILDING','good');
+    showNotification(b.shopType?(b.shopType==='health'?'ENTERED CLINIC':b.shopType==='cafe'?'ENTERED CAFE':'ENTERED GUN STORE'):'ENTERED BUILDING','good');
   }
   function exitBuilding(player) {
     const b=player.insideBuilding;if(!b||!player.outsidePosition)return;
@@ -911,34 +926,36 @@
   function updateCarPhysics(car, input, dt) {
     const speed = Math.hypot(car.vx, car.vz);
     const speedSteer = 1.0 - clamp(speed / 130, 0, 0.55);
-    const targetSteer = input.steer * 0.68 * speedSteer;
-    car.steerAngle += (targetSteer - car.steerAngle) * (1 - Math.exp(-dt * 9));
+    const speed = Math.hypot(car.vx, car.vz);
+    const speedFactor = clamp(speed / 92, 0, 1);
+    const maxSteer = lerp(0.62, 0.13, speedFactor);
+    const targetSteer = input.steer * maxSteer;
+    car.steerAngle += (targetSteer - car.steerAngle) * (1 - Math.exp(-dt * 7.5));
     const fx = Math.cos(car.angle), fz = Math.sin(car.angle);
     const rx = -fz, rz = fx;
     let vF = car.vx * fx + car.vz * fz, vL = car.vx * rx + car.vz * rz;
+    const throttle = clamp(input.throttle, -1, 1);
     let driveF = 0;
-    if (input.throttle > 0) driveF = ACCEL * Math.min(1,input.throttle);
-    else if (input.throttle < 0) {
-      const brakeInput = Math.min(1,-input.throttle);
-      driveF = Math.abs(vF) > 2 ? -Math.sign(vF) * BRAKE * brakeInput : -ACCEL * 0.58 * brakeInput;
-    } else driveF = -Math.sign(vF) * 12;
-    const safeVF = Math.max(Math.abs(vF), 5);
-    const frontSlip = Math.atan2(vL, safeVF) - car.steerAngle * 0.6;
-    const rearSlip = Math.atan2(vL, safeVF);
-    const frontLat = clamp(-frontSlip * 72, -42, 42);
-    const rearLat = clamp(-rearSlip * 72, -42, 42);
-    const rearGripUse = clamp(Math.abs(rearSlip) / 0.35, 0, 1);
-    driveF *= (1 - rearGripUse * 0.55);
-    const rearMul = input.handbrake ? 0.28 : 1.0;
-    vF += driveF * dt;
-    vL += (frontLat + rearLat * rearMul) * dt;
-    const gripDamp = input.handbrake ? 1.15 : 9.0;
-    vL *= Math.exp(-gripDamp * dt * 0.3);
-    const yaw = (frontLat * Math.cos(car.steerAngle) - rearLat * rearMul) * 0.035;
-    const steeringYaw = input.steer * (0.18 + Math.min(Math.abs(vF), 55) * 0.012) * (input.handbrake ? 1.35 : 1);
-    car.angle += (yaw + steeringYaw) * dt * Math.sign(vF || 1);
-    vF = clamp(vF, -MAX_REVERSE, MAX_SPEED);
-    vF *= Math.exp(-0.08 * dt);
+    if (throttle > 0) {
+      driveF = 38 * throttle * clamp(1 - Math.max(0, vF) / 88, 0.12, 1);
+    } else if (throttle < 0) {
+      const brake = -throttle;
+      if (vF > 2.2) driveF = -62 * brake;
+      else if (vF < -2.2) driveF = 42 * brake;
+      else driveF = -20 * brake;
+    }
+    const rollingResistance = 1.15 * Math.sign(vF || 0);
+    const aeroDrag = 0.0038 * vF * Math.abs(vF);
+    vF += (driveF - rollingResistance - aeroDrag) * dt;
+    vF = clamp(vF, -22, 88);
+    const grip = input.handbrake ? 1.35 : lerp(5.8, 3.7, speedFactor);
+    const lateralAccel = clamp(-vL * grip, -24, 24);
+    vL += lateralAccel * dt;
+    const wheelbase = 4.1;
+    const yawRate = (Math.abs(vF) > 0.15 ? vF / wheelbase : 0) * Math.tan(car.steerAngle);
+    car.angle += yawRate * dt;
+    vL *= Math.exp(-(input.handbrake ? 0.7 : 2.4) * dt);
+    vF *= Math.exp(-0.015 * dt);
     const nfx = Math.cos(car.angle), nfz = Math.sin(car.angle);
     const nrx = -nfz, nrz = nfx;
     car.vx = nfx * vF + nrx * vL;
@@ -1726,7 +1743,8 @@
     box(x,-0.35,0,26,0.7,22,c[0]);box(x,2.5,-11,26,5,0.5,c[1]);
     box(x-13,2.5,0,0.5,5,22,c[1]);box(x+13,2.5,0,0.5,5,22,c[1]);
     box(x-7.25,2.5,11,11.5,5,0.5,c[1]);box(x+7.25,2.5,11,11.5,5,0.5,c[1]);box(x,4.45,11,3,1.1,0.5,c[1]);
-    if(b.shopType){box(x,0.75,-4,9,1.5,1.5,c[2]);box(x-8,1.5,-8,1,3,3,c[1]);box(x+8,1.5,-8,1,3,3,c[1]);box(x,2.1,-5.1,7,0.18,0.45,[0.55,0.52,0.42]);box(x,1.9,-5,5,0.28,0.22,b.shopType==='health'?[0.25,0.8,0.35]:[0.9,0.52,0.18]);}
+    if(b.shopType==='gun'){box(x,0.75,-4,9,1.5,1.5,[0.22,0.23,0.25]);box(x,2.1,-5.1,7,0.18,0.45,[0.62,0.58,0.48]);box(x-8,1.1,-8,1.2,2.2,4,[0.28,0.29,0.31]);box(x+8,1.1,-8,1.2,2.2,4,[0.28,0.29,0.31]);box(x-8,2.35,-8,0.22,0.12,3.5,[0.7,0.68,0.58]);box(x+8,2.35,-8,0.22,0.12,3.5,[0.7,0.68,0.58]);box(x-8,1.45,-8,0.7,0.22,1.6,[0.34,0.36,0.39]);box(x+8,1.45,-8,0.7,0.22,1.6,[0.34,0.36,0.39]);}
+    else if(b.shopType){box(x,0.75,-4,9,1.5,1.5,c[2]);box(x-8,1.5,-8,1,3,3,c[1]);box(x+8,1.5,-8,1,3,3,c[1]);box(x,2.1,-5.1,7,0.18,0.45,[0.55,0.52,0.42]);box(x,1.9,-5,5,0.28,0.22,b.shopType==='health'?[0.25,0.8,0.35]:[0.9,0.52,0.18]);}
     else if(b.kind==='r'){box(x-6,0.55,-5,5,1.1,3,[0.26,0.18,0.14]);box(x+5,0.45,4,4,0.9,2.5,[0.32,0.24,0.18]);}
     else if(b.kind==='o'){box(x,0.65,-4,10,1.3,2,[0.22,0.27,0.32]);for(let k=-1;k<=1;k++)box(x+k*4,1.4,-8,0.18,2.8,0.18,[0.35,0.38,0.4]);}
     else if(b.kind==='i'){box(x-5,0.7,-5,5,1.4,3,[0.30,0.28,0.22]);box(x+5,1,-7,3,2,3,[0.22,0.24,0.23]);}
@@ -1798,9 +1816,9 @@
     const onFootArmed = players.some(p => p.onFoot && p.entity.gunArmed);
     crosshair.classList.toggle('show', onFootArmed);
     mouseHint.style.display = (running && players.length === 1 && !mouseLocked) ? 'block' : 'none';
-    if(p.insideBuilding){shopHint.classList.add('show');shopHint.innerHTML=p.insideBuilding.shopType?'<b>SHOP INTERIOR</b><br>WALK TO THE COUNTER · PRESS E TO BUY<br>PRESS E AT THE DOOR TO EXIT':'<b>BUILDING INTERIOR</b><br>PRESS E AT THE DOOR TO EXIT';}
+    if(p.insideBuilding){shopHint.classList.add('show');shopHint.innerHTML=p.insideBuilding.shopType==='gun'?'<b>GUN STORE</b><br>SHOTGUN $350 · SMG $500<br>WALK TO THE COUNTER · PRESS E TO BUY<br>PRESS E AT THE DOOR TO EXIT':p.insideBuilding.shopType?'<b>SHOP INTERIOR</b><br>WALK TO THE COUNTER · PRESS E TO BUY<br>PRESS E AT THE DOOR TO EXIT':'<b>BUILDING INTERIOR</b><br>PRESS E AT THE DOOR TO EXIT';}
     else {let nearDoor=null,doorDist=4.2;if(p.onFoot)for(const b of buildings){const d=Math.hypot(p.entity.x-b.cx,p.entity.z-(b.maxZ+2));if(d<doorDist){doorDist=d;nearDoor=b;}}
-      if(nearDoor){shopHint.classList.add('show');shopHint.innerHTML='<b>'+(nearDoor.shopType==='health'?'HEALTH CLINIC':nearDoor.shopType==='cafe'?'CAFE':'BUILDING')+'</b><br>PRESS E TO ENTER';}else shopHint.classList.remove('show');}
+      if(nearDoor){shopHint.classList.add('show');shopHint.innerHTML='<b>'+(nearDoor.shopType==='health'?'HEALTH CLINIC':nearDoor.shopType==='cafe'?'CAFE':nearDoor.shopType==='gun'?'GUN STORE':'BUILDING')+'</b><br>PRESS E TO ENTER';}else shopHint.classList.remove('show');}
   }
 
   function drawMinimap() {
@@ -1816,7 +1834,7 @@
       mmCtx.fillRect(cx + b.minX*scale, cy + b.minZ*scale, (b.maxX-b.minX)*scale, (b.maxZ-b.minZ)*scale);
     }
     for (const shop of shops) {
-      mmCtx.fillStyle = shop.type === 'health' ? '#7dff8f' : '#ffa62b';
+      mmCtx.fillStyle = shop.type === 'health' ? '#7dff8f' : shop.type === 'gun' ? '#ffcf70' : '#ffa62b';
       mmCtx.beginPath(); mmCtx.arc(cx + shop.x*scale, cy + shop.z*scale, 4, 0, TAU); mmCtx.fill();
     }
     mmCtx.fillStyle = 'rgba(200,200,220,0.4)';
