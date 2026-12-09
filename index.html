@@ -390,8 +390,7 @@
   function spawnModVehicle(kind){
     if(!players.length){showNotification('START A GAME FIRST','bad');return;}
     const e=players[0].entity,a=e.angle||0,x=e.x+Math.cos(a)*9,z=e.z+Math.sin(a)*9;
-    const styles={sports:{bodyColor:[.8,.08,.12],accentColor:[1,.75,.25],size:[2.1,.65,4.2]},suv:{bodyColor:[.12,.22,.34],accentColor:[.35,.8,1],size:[2.5,1,4.8]},taxi:{bodyColor:[.95,.68,.08],accentColor:[.1,.1,.1],size:[2.2,.75,4.4]}};
-    const v=styles[kind];freeCars.push(makeCar({type:'parked',x,z,angle:a,bodyColor:v.bodyColor,accentColor:v.accentColor,size:v.size}));showNotification(kind.toUpperCase()+' SPAWNED','good');
+    const v=VEHICLE_CATALOG.find(x=>x.id===kind)||VEHICLE_CATALOG[0];freeCars.push(makeCar({type:'parked',vehicleClass:v.id,x,z,angle:a,bodyColor:v.color,accentColor:[.45,.58,.7],size:v.size}));showNotification(v.name.toUpperCase()+' SPAWNED','good');
   }
   function runModAction(action){
     if(!players.length&&!['clearWanted','clearCars','clearPeds','clearCops','soundTest','resetMods'].includes(action)){showNotification('START A GAME FIRST','bad');return;}
@@ -734,7 +733,8 @@
   }
   function addBuilding(px,pz,kind,style,shopType) {
     const index=buildings.length,baseName=shopType==='health'?'Central Medical Clinic':shopType==='cafe'?'Corner Cup Cafe':shopType==='gun'?'City Arms & Outfitters':kind==='stadium'?'Grand City Stadium':kind==='airport'?'International Airport':kind==='warehouse'?'Eastside Freight Depot':kind==='cityHall'?'City Hall':kind==='o'?'Meridian Tower':kind==='i'?'Foundry Works':kind==='p'?'Civic Centre':kind==='c'?'Market House':'Oakwood Residences';
-    const b={cx:px,cz:pz,w:style.w,d:style.d,h:style.h,kind,shopType:shopType||null,name:baseName+(['stadium','airport','warehouse','cityHall'].includes(kind)||shopType?'':' '+String(index+1).padStart(2,'0')),
+    const index=buildings.length,baseName=shopType==='health'?'Central Medical Clinic':shopType==='cafe'?'Corner Cup Cafe':shopType==='gun'?'City Arms & Outfitters':kind==='stadium'?'Grand City Stadium':kind==='airport'?'International Airport':kind==='warehouse'?'Eastside Freight Depot':kind==='cityHall'?'City Hall':kind==='o'?'Meridian Tower':kind==='i'?'Foundry Works':kind==='p'?'Civic Centre':kind==='c'?'Market House':'Oakwood Residences';
+    const b={cx:px,cz:pz,w:style.w,d:style.d,h:style.h,kind,shopType:shopType||null,name:baseName+(['stadium','airport','warehouse','cityHall'].includes(kind)||shopType?'':' '+String(index+1).padStart(2,'0')),name:baseName+(['stadium','airport','warehouse','cityHall'].includes(kind)||shopType?'':' '+String(index+1).padStart(2,'0')),
       minX:px-style.w/2,maxX:px+style.w/2,minZ:pz-style.d/2,maxZ:pz+style.d/2,edgeColor:[0,0,0]};
     b.tex=makeFacade(style.hue,!!style.glassy,((buildings.length+1)*2654435761)>>>0);
     buildings.push(b); return b;
@@ -1177,34 +1177,29 @@
     player.insideBuilding=null;player.outsidePosition=null;player.rig.init=false;
     showNotification('EXITED BUILDING','good');
   }
-  function tryInteract(player) {
-    if(player.onFoot&&player.insideBuilding) {
-      if(document.getElementById('gun-store-panel').classList.contains('show')) return;
-      const b=player.insideBuilding,e=player.entity;
-      if(b.shopType&&Math.hypot(e.x-player.interiorX,e.z+4)<5.5){playSfx('door');if(b.shopType==='gun')openGunStore(player);else purchaseShop(player,b.shopType);return;}
-      if(e.z>7.2&&Math.abs(e.x-player.interiorX)<5){playSfx('door');exitBuilding(player);return;}
-      showNotification(b.shopType?'GO TO THE COUNTER OR EXIT':'GO TO THE EXIT','bad');return;
+  function tryInteract(player){
+    if(player.onFoot){
+      const e=player.entity,building=buildings.find(b=>e.x>b.minX+1&&e.x<b.maxX-1&&e.z>b.minZ+1&&e.z<b.maxZ-1);
+      if(building&&building.shopType&&Math.hypot(e.x-building.cx,e.z-building.cz)<18){
+        playSfx('door');if(building.shopType==='gun')openGunStore(player);else purchaseShop(player,building.shopType);return;
+      }
+      tryEnterExit(player);return;
     }
     tryEnterExit(player);
   }
-  function tryEnterExit(player) {
-    if(player.onFoot) {
-      const px=player.entity.x,pz=player.entity.z;let nearest=null,nearestD=4.2;
-      for(const b of buildings){const d=Math.hypot(px-b.cx,pz-(b.maxZ+2));if(d<nearestD){nearestD=d;nearest=b;}}
-      if(nearest){playSfx('door');enterBuilding(player,nearest);return;}
-      let best=null,bestD=25;
+  function tryEnterExit(player){
+    if(player.onFoot){
+      const px=player.entity.x,pz=player.entity.z;let best=null,bestD=25;
       for(const c of freeCars){const d=(c.x-px)**2+(c.z-pz)**2;if(d<bestD){bestD=d;best=c;}}
       for(const c of cops){if(c.type==='block')continue;const d=(c.x-px)**2+(c.z-pz)**2;if(d<bestD){bestD=d;best=c;}}
       if(best){
-        if(cops.indexOf(best)>=0){playSfx('pickup');cops.splice(cops.indexOf(best),1);commitCrime(0.6);addMoney(player,100);showNotification('CARJACKED +$100','good');best.type='player';
-          best.bodyColor=player===players[0]?[0.043,0.133,0.2]:[0.15,0.04,0.10];best.accentColor=player===players[0]?[0.22,0.91,1.0]:[1.0,0.24,0.65];
-        } else {freeCars.splice(freeCars.indexOf(best),1);best.type='player';}
-        best.angle=player.camYaw;player.entity=best;player.onFoot=false;player.lookYaw=0;player.lookPitch=0;player.rig.init=false;
+        if(cops.indexOf(best)>=0){playSfx('pickup');cops.splice(cops.indexOf(best),1);commitCrime(.6);addMoney(player,100);showNotification('CARJACKED +$100','good');best.type='player';best.bodyColor=player===players[0]?[.043,.133,.2]:[.15,.04,.1];best.accentColor=player===players[0]?[.22,.91,1]:[1,.24,.65];}
+        else freeCars.splice(freeCars.indexOf(best),1);
+        best.type='player';best.angle=player.camYaw;player.entity=best;player.onFoot=false;player.lookYaw=0;player.lookPitch=0;player.rig.init=false;
       }
-    } else {
+    }else{
       const car=player.entity;car.type='parked';freeCars.push(car);
-      const fx=Math.cos(car.angle),fz=Math.sin(car.angle),rx=-fz,rz=fx;
-      const person=makePerson(car.x+rx*3,car.z+rz*3,car.angle,{});
+      const fx=Math.cos(car.angle),fz=Math.sin(car.angle),rx=-fz,rz=fx,person=makePerson(car.x+rx*3,car.z+rz*3,car.angle,{});
       player.entity=person;player.onFoot=true;player.camYaw=car.angle;player.camPitch=0;player.rig.init=false;
     }
   }
@@ -1256,13 +1251,13 @@
     } else if (throttle < 0) {
       const brake = -throttle;
       if (vF > 2.2) driveF = -62 * brake;
-      else if (vF < -2.2) driveF = 42 * brake;
-      else driveF = -20 * brake;
+      else if(vF < -2.2)driveF=68*brake;
+      else driveF=-30*brake;
     }
-    const rollingResistance = 1.15 * Math.sign(vF || 0);
+    const rollingResistance=1.15*Math.sign(vF||0);
     const aeroDrag = 0.0038 * vF * Math.abs(vF);
     vF += (driveF - rollingResistance - aeroDrag) * dt;
-    vF = clamp(vF, -22, modOptions.superSpeed ? 125 : 88);
+    vF=clamp(vF,-MAX_REVERSE,modOptions.superSpeed?125:88);
     const grip = (input.handbrake ? 1.35 : lerp(5.8, 3.7, speedFactor)) * (modOptions.superGrip ? 1.8 : 1);
     const lateralAccel = clamp(-vL * grip, -24, 24);
     vL += lateralAccel * dt;
@@ -2139,9 +2134,9 @@
     const onFootArmed = players.some(p => p.onFoot && p.entity.gunArmed);
     crosshair.classList.toggle('show', onFootArmed);
     mouseHint.style.display = (running && players.length === 1 && !mouseLocked) ? 'block' : 'none';
-    if(p.insideBuilding){shopHint.classList.add('show');shopHint.innerHTML=p.insideBuilding.shopType==='gun'?'<b>GUN STORE</b><br>SHOTGUN $350 · SMG $500<br>WALK TO THE COUNTER · PRESS E TO BROWSE<br>PRESS E AT THE DOOR TO EXIT':p.insideBuilding.shopType?'<b>SHOP INTERIOR</b><br>WALK TO THE COUNTER · PRESS E TO BUY<br>PRESS E AT THE DOOR TO EXIT':'<b>BUILDING INTERIOR</b><br>PRESS E AT THE DOOR TO EXIT';}
-    else {let nearDoor=null,doorDist=4.2;if(p.onFoot)for(const b of buildings){const d=Math.hypot(p.entity.x-b.cx,p.entity.z-(b.maxZ+2));if(d<doorDist){doorDist=d;nearDoor=b;}}
-      if(nearDoor){shopHint.classList.add('show');shopHint.innerHTML='<b>'+(nearDoor.shopType==='health'?'HEALTH CLINIC':nearDoor.shopType==='cafe'?'CAFE':nearDoor.shopType==='gun'?'GUN STORE':'BUILDING')+'</b><br>PRESS E TO ENTER';}else shopHint.classList.remove('show');}
+    const inside=p.onFoot?buildings.find(b=>p.entity.x>b.minX+1&&p.entity.x<b.maxX-1&&p.entity.z>b.minZ+1&&p.entity.z<b.maxZ-1):null;
+    if(inside){shopHint.classList.add('show');shopHint.innerHTML='<b>'+inside.name.toUpperCase()+'</b>'+(inside.shopType?'<br>PRESS E TO USE COUNTER':'<br>WALK AROUND INSIDE');}
+    else shopHint.classList.remove('show');
   }
 
   function drawMinimap() {
@@ -2188,15 +2183,7 @@
     const sp1 = findSpawn();
     players.push(makePlayer(sp1.x, sp1.z));
     if (splitScreen) { const sp2 = findSpawn(); players.push(makePlayer(sp2.x, sp2.z)); }
-    for (let i = 0; i < 8; i++) {
-      const sp = findSpawn();
-      freeCars.push(makeCar({
-        type: 'parked',
-        bodyColor: [0.15 + Math.random()*0.2, 0.1 + Math.random()*0.15, 0.2 + Math.random()*0.2],
-        accentColor: [0.4, 0.6, 0.9],
-        x: sp.x, z: sp.z, angle: Math.random() * TAU
-      }));
-    }
+    for(let i=0;i<24;i++){const sp=findSpawn(),style=VEHICLE_CATALOG[i%VEHICLE_CATALOG.length];freeCars.push(makeCar({type:'parked',vehicleClass:style.id,bodyColor:style.color,accentColor:[.4,.6,.9],size:style.size,x:sp.x,z:sp.z,angle:Math.random()*TAU}));}
     spawnPedestrians(30);
     running = true; gameOver = false; elapsed = 0;
     hud.classList.add('show');
