@@ -2169,8 +2169,39 @@
   const mouseHint = document.getElementById('mouse-hint');
   const shopHint = document.getElementById('shop-hint');
 
-  const PHONE_CONTACTS=[{name:'Emergency Dispatch',number:'911',role:'Emergency'},{name:'City Services',number:'311',role:'Information'},{name:'Downtown Taxi',number:'555-0109',role:'Transport'},{name:'Roadside Mechanic',number:'555-0142',role:'Vehicle repair'},{name:'Grand City Motors',number:'555-0188',role:'Car dealership'}];
-  function phoneHome(){phonePage='home';phoneScreen.innerHTML='<div class="phone-clock">'+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+'</div><div class="phone-date">GRAND CITY · MOBILE NETWORK</div><div class="phone-app-grid">'+[['☎','Contacts','contacts'],['✉','Messages','messages'],['⌖','GPS','gps'],['▣','Camera','camera'],['🚘','Vehicle','vehicle'],['
+  const PHONE_CONTACTS=[{name:"Emergency Dispatch",number:"911"},{name:"City Services",number:"311"},{name:"Downtown Taxi",number:"555-0109"},{name:"Roadside Mechanic",number:"555-0142"},{name:"Grand City Motors",number:"555-0188"}];
+  function phoneHome(){
+    phonePage="home";
+    phoneScreen.innerHTML='<div class="phone-clock">GRAND CITY</div><div class="phone-date">MOBILE NETWORK · 4G</div><div class="phone-app-grid"><button class="phone-app" data-phone-app="contacts"><span class="phone-icon">☎</span>Contacts</button><button class="phone-app" data-phone-app="messages"><span class="phone-icon">✉</span>Messages</button><button class="phone-app" data-phone-app="gps"><span class="phone-icon">⌖</span>GPS</button><button class="phone-app" data-phone-app="camera"><span class="phone-icon">▣</span>Camera</button><button class="phone-app" data-phone-app="vehicle"><span class="phone-icon">🚘</span>Vehicle</button><button class="phone-app" data-phone-app="bank"><span class="phone-icon">$</span>Bank</button><button class="phone-app" data-phone-app="dealer"><span class="phone-icon">🏢</span>Dealer</button><button class="phone-app" data-phone-app="dialer"><span class="phone-icon">#</span>Dialer</button></div>';
+  }
+  function phoneRender(page){
+    phonePage=page;
+    if(page==="home"){phoneHome();return;}
+    let html='<button class="phone-back" data-phone-app="home">‹ HOME</button><div class="phone-page-title">'+page.toUpperCase()+'</div>';
+    if(page==="contacts")html+=PHONE_CONTACTS.map(c=>'<div class="phone-row"><span>'+c.name+'<small>'+c.number+'</small></span><button class="phone-btn" data-phone-call="'+c.number+'">CALL</button></div>').join("");
+    else if(page==="messages")html+='<div class="phone-row"><span>City Services<small>Welcome to Grand City. Use GPS to find places.</small></span></div><div class="phone-row"><span>Grand City Motors<small>Visit our showroom for 32 vehicle classes.</small></span></div><div class="phone-row"><span>Downtown Taxi<small>Call 555-0109 to request a cab.</small></span></div>';
+    else if(page==="gps")html+='<p class="dealer-sub">Open the city map and set a waypoint.</p><button class="phone-action" data-phone-action="map">OPEN CITY MAP</button>';
+    else if(page==="camera")html+='<div style="height:220px;border-radius:12px;background:linear-gradient(145deg,#233b4d,#101722);display:grid;place-items:center;color:#9eb6c8;text-align:center">CAMERA VIEWFINDER<br>PHOTO MODE</div><button class="phone-action" data-phone-action="photo">TAKE PHOTO</button><small>Camera is a simulated game feature.</small>';
+    else if(page==="vehicle"){const p=players[0],v=p&&!p.onFoot?p.entity:null;html+='<div class="phone-row"><span>Vehicle<small>'+(v?(v.vehicleClass||"vehicle").toUpperCase():"ON FOOT")+'</small></span></div><div class="phone-row"><span>Speed<small>'+(v?Math.round(Math.abs(v.speed)*2.4)+" km/h":"0 km/h")+'</small></span></div>';}
+    else if(page==="bank"){const p=players[0];html+='<div class="phone-row"><span>Cash balance<small>$'+(p?p.money:0).toLocaleString()+'</small></span></div><p class="dealer-sub">Saved locally in this browser.</p>';}
+    else if(page==="dealer")html+='<p class="dealer-sub">Grand City Motors is marked on the city map.</p><button class="phone-action" data-phone-action="dealer-waypoint">SET DEALERSHIP WAYPOINT</button>';
+    else if(page==="dialer")html+='<input id="phone-dial" maxlength="16" placeholder="Enter number"><button class="phone-action" data-phone-action="dial">CALL NUMBER</button>';
+    phoneScreen.innerHTML=html;
+  }
+  function togglePhone(force){phoneOpen=typeof force==="boolean"?force:!phoneOpen;phoneOverlay.classList.toggle("show",phoneOpen);phoneOverlay.setAttribute("aria-hidden",String(!phoneOpen));if(phoneOpen){phoneHome();if(document.pointerLockElement)document.exitPointerLock();}}
+  function phoneCall(number){
+    const contact=PHONE_CONTACTS.find(c=>c.number===number);
+    if(number==="555-0142"){const p=players[0];if(p&&!p.onFoot){p.entity.health=2;showNotification("MECHANIC · VEHICLE REPAIRED","good");}else showNotification("MECHANIC · NO VEHICLE TO REPAIR","bad");}
+    else if(number==="555-0109"){const p=players[0];if(p){const pos=p.entity;freeCars.push(makeCar({type:"parked",vehicleClass:"taxi",bodyColor:[.95,.68,.08],accentColor:[.1,.1,.1],size:[2.2,.75,4.5],x:pos.x+12,z:pos.z+8,angle:0}));showNotification("TAXI DISPATCHED","good");}}
+    else if(number==="555-0188"){phoneRender("dealer");showNotification("GRAND CITY MOTORS · 555-0188","good");}
+    else showNotification((contact?contact.name:"UNKNOWN NUMBER")+" · CALL ENDED","good");
+  }
+  phoneScreen.addEventListener("click",e=>{
+    const app=e.target.closest("[data-phone-app]");if(app){phoneRender(app.dataset.phoneApp);return;}
+    const call=e.target.closest("[data-phone-call]");if(call){phoneCall(call.dataset.phoneCall);return;}
+    const action=e.target.closest("[data-phone-action]");if(action){const a=action.dataset.phoneAction;if(a==="map"){togglePhone(false);toggleBigMap(true);}else if(a==="photo"){flash.style.opacity=".75";setTimeout(()=>flash.style.opacity="0",110);showNotification("PHOTO CAPTURED","good");}else if(a==="dealer-waypoint"){waypoint={x:-330,z:-330};togglePhone(false);toggleBigMap(true);drawBigMap();showNotification("DEALERSHIP WAYPOINT SET","good");}else if(a==="dial"){const input=document.getElementById("phone-dial");phoneCall((input&&input.value||"").trim());}return;}
+  });
+  function updateHudDynamic() {
     if (players.length === 0) return;
     const p = players[0];
     updateHealthHud();
