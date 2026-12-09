@@ -1174,21 +1174,6 @@
     player.money-=50;player.health=Math.min(player.maxHealth,player.health+25);
     showNotification('CAFE SNACK -$50','good');updateMoneyHud();saveGame();
   }
-  function enterBuilding(player,b) {
-    const index=Math.max(0,players.indexOf(player));
-    player.outsidePosition={x:player.entity.x,z:player.entity.z,angle:player.entity.angle||0,camYaw:player.camYaw};
-    player.insideBuilding=b; player.interiorX=totalCity*1.6+index*70;
-    player.entity.x=player.interiorX;player.entity.z=0;player.entity.vx=0;player.entity.vz=0;player.entity.speed=0;
-    player.camYaw=-Math.PI/2;player.camPitch=0;player.rig.init=false;
-    showNotification(b.shopType?(b.shopType==='health'?'ENTERED CLINIC':b.shopType==='cafe'?'ENTERED CAFE':'ENTERED GUN STORE'):'ENTERED BUILDING','good');
-  }
-  function exitBuilding(player) {
-    const b=player.insideBuilding;if(!b||!player.outsidePosition)return;
-    player.entity.x=b.cx;player.entity.z=b.maxZ+3.2;player.entity.vx=0;player.entity.vz=0;player.entity.speed=0;
-    player.camYaw=player.outsidePosition.camYaw;player.entity.angle=player.outsidePosition.angle;
-    player.insideBuilding=null;player.outsidePosition=null;player.rig.init=false;
-    showNotification('EXITED BUILDING','good');
-  }
   function tryInteract(player){
     if(player.onFoot){
       const e=player.entity,building=buildings.find(b=>e.x>b.minX+1&&e.x<b.maxX-1&&e.z>b.minZ+1&&e.z<b.maxZ-1);
