@@ -250,7 +250,19 @@
   const PERSON_R = 0.8;
   const CATCH_DIST = 6.0;
   const ACCEL=82,BRAKE=185,MAX_SPEED=94,MAX_REVERSE=42;
-  const VEHICLE_CATALOG=[{id:'compact',name:'Compact',size:[2,.62,3.7],color:[.26,.43,.52]},{id:'sedan',name:'Sedan',size:[2.2,.72,4.5],color:[.18,.28,.38]},{id:'hatchback',name:'Hatchback',size:[2,.68,3.9],color:[.18,.48,.35]},{id:'coupe',name:'Coupe',size:[2.1,.62,4.2],color:[.52,.2,.17]},{id:'sports',name:'Sports Car',size:[2.1,.58,4.3],color:[.82,.1,.12]},{id:'supercar',name:'Supercar',size:[2.15,.48,4.6],color:[.9,.48,.08]},{id:'hypercar',name:'Hypercar',size:[2.2,.42,4.8],color:[.18,.22,.28]},{id:'muscle',name:'Muscle Car',size:[2.3,.68,4.8],color:[.42,.12,.1]},{id:'suv',name:'SUV',size:[2.5,1,4.8],color:[.12,.22,.34]},{id:'offroad',name:'Off-Roader',size:[2.55,1.05,4.6],color:[.32,.35,.2]},{id:'pickup',name:'Pickup',size:[2.45,.85,5],color:[.34,.25,.16]},{id:'van',name:'Van',size:[2.45,1.15,5.2],color:[.72,.72,.68]},{id:'delivery',name:'Delivery Van',size:[2.5,1.2,5.5],color:[.78,.68,.36]},{id:'bus',name:'City Bus',size:[2.8,1.55,8],color:[.16,.38,.48]},{id:'truck',name:'Box Truck',size:[2.8,1.35,7],color:[.35,.38,.4]},{id:'motorcycle',name:'Motorcycle',size:[.75,.55,2.25],color:[.16,.18,.2]},{id:'scooter',name:'Scooter',size:[.65,.48,1.9],color:[.82,.65,.12]},{id:'dirtbike',name:'Dirt Bike',size:[.72,.58,2.3],color:[.72,.22,.08]},{id:'bicycle',name:'Bicycle',size:[.48,.42,1.9],color:[.12,.38,.28]},{id:'taxi',name:'Taxi',size:[2.2,.75,4.5],color:[.95,.68,.08]}];
+  const VEHICLE_CATALOG=[{id:'compact',name:'Compact',size:[2,.62,3.7],color:[.26,.43,.52]},{id:'sedan',name:'Sedan',size:[2.2,.72,4.5],color:[.18,.28,.38]},{id:'hatchback',name:'Hatchback',size:[2,.68,3.9],color:[.18,.48,.35]},{id:'coupe',name:'Coupe',size:[2.1,.62,4.2],color:[.52,.2,.17]},{id:'sports',name:'Sports Car',size:[2.1,.58,4.3],color:[.82,.1,.12]},{id:'supercar',name:'Supercar',size:[2.15,.48,4.6],color:[.9,.48,.08]},{id:'hypercar',name:'Hypercar',size:[2.2,.42,4.8],color:[.18,.22,.28]},{id:'muscle',name:'Muscle Car',size:[2.3,.68,4.8],color:[.42,.12,.1]},{id:'suv',name:'SUV',size:[2.5,1,4.8],color:[.12,.22,.34]},{id:'offroad',name:'Off-Roader',size:[2.55,1.05,4.6],color:[.32,.35,.2]},{id:'pickup',name:'Pickup',size:[2.45,.85,5],color:[.34,.25,.16]},{id:'van',name:'Van',size:[2.45,1.15,5.2],color:[.72,.72,.68]},{id:'delivery',name:'Delivery Van',size:[2.5,1.2,5.5],color:[.78,.68,.36]},{id:'bus',name:'City Bus',size:[2.8,1.55,8],color:[.16,.38,.48]},{id:'truck',name:'Box Truck',size:[2.8,1.35,7],color:[.35,.38,.4]},{id:'motorcycle',name:'Motorcycle',size:[.75,.55,2.25],color:[.16,.18,.2]},{id:'scooter',name:'Scooter',size:[.65,.48,1.9],color:[.82,.65,.12]},{id:'dirtbike',name:'Dirt Bike',size:[.72,.58,2.3],color:[.72,.22,.08]},{id:'bicycle',name:'Bicycle',size:[.48,.42,1.9],color:[.12,.38,.28]},{id:'taxi',name:'Taxi',size:[2.2,.75,4.5],color:[.95,.68,.08]},
+    {id:'ambulance',name:'Ambulance',size:[2.5,1.2,5.4],color:[.88,.88,.84]},
+    {id:'fireengine',name:'Fire Engine',size:[2.8,1.4,7.2],color:[.72,.08,.06]},
+    {id:'limousine',name:'Limousine',size:[2.3,.75,6.8],color:[.08,.1,.14]},
+    {id:'minibus',name:'Minibus',size:[2.55,1.2,5.8],color:[.16,.38,.52]},
+    {id:'camper',name:'Camper Van',size:[2.65,1.4,5.8],color:[.72,.68,.56]},
+    {id:'tractor',name:'Tractor',size:[2.5,1.2,4.4],color:[.24,.42,.16]},
+    {id:'quadbike',name:'Quad Bike',size:[1.2,.65,1.9],color:[.5,.24,.08]},
+    {id:'gokart',name:'Go-Kart',size:[1.35,.38,2.2],color:[.9,.25,.06]},
+    {id:'electric',name:'Electric Car',size:[2.05,.62,4.2],color:[.12,.45,.42]},
+    {id:'convertible',name:'Convertible',size:[2.1,.55,4.4],color:[.25,.34,.62]},
+    {id:'racecar',name:'Track Racer',size:[2.15,.46,4.7],color:[.88,.82,.12]},
+    {id:'classic',name:'Classic Car',size:[2.25,.78,4.6],color:[.45,.22,.12]}];
   const WALK_MAX = 12, WALK_ACCEL = 55, WALK_TURN = 16;
   const TAU = Math.PI * 2;
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -1911,21 +1923,21 @@
   function drawCarMesh(car, vp, camPos, flashTime) {
     setSolidCommon(vp, camPos); bindCubeAttribs();
     gl.uniform1f(solidLoc.uUseTexture, 0.0);
-    const sx = car.size[0], sy = car.size[1], sz = car.size[2];
+    const sx=car.size[0],sy=car.size[1],sz=car.size[2],twoWheeler=['motorcycle','scooter','dirtbike','bicycle'].includes(car.vehicleClass);
     const isPolice = car.type === 'cop' || car.type === 'block' || car.type === 'swat' || car.type === 'tank';
     compose(_base,car.x,terrainHeight(car.x,car.z),car.z,0,Math.PI/2-car.angle,1,1,1);
-    compose(_m, 0, sy*0.5, 0, 0, 0, sx, sy, sz);
+    compose(_m,0,sy*.5,0,0,0,twoWheeler?sx*.55:sx,twoWheeler?sy*.35:sy,twoWheeler?sz*.7:sz);
     mat4Mul(_bodyMat, _base, _m);
     gl.uniformMatrix4fv(solidLoc.uModel, false, _bodyMat);
     gl.uniform3fv(solidLoc.uBaseColor, car.bodyColor);
     _tmpEmit[0]=car.accentColor[0]*0.2; _tmpEmit[1]=car.accentColor[1]*0.2; _tmpEmit[2]=car.accentColor[2]*0.2;
     gl.uniform3fv(solidLoc.uEmissive, _tmpEmit);
     gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
-    const twoWheeler=['motorcycle','scooter','dirtbike','bicycle'].includes(car.vehicleClass);
     if(twoWheeler){
       compose(_m,0,sy*.58,0,0,0,sx*.7,sy*.42,sz*.72);mat4Mul(_bodyMat,_base,_m);gl.uniformMatrix4fv(solidLoc.uModel,false,_bodyMat);gl.uniform3fv(solidLoc.uBaseColor,car.bodyColor);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
       compose(_m,0,sy+0.12,-sz*.12,0,0,sx*.62,.16,sz*.38);mat4Mul(_cabMat,_base,_m);gl.uniformMatrix4fv(solidLoc.uModel,false,_cabMat);gl.uniform3fv(solidLoc.uBaseColor,carDark);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
       compose(_m,0,sy*.8,sz*.36,0,0,sx*.22,sy*.8,.12);mat4Mul(_lightMat,_base,_m);gl.uniformMatrix4fv(solidLoc.uModel,false,_lightMat);gl.uniform3fv(solidLoc.uBaseColor,carWheel);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+      compose(_m,0,sy+0.45,sz*.38,0,0,sx*1.35,.09,.12);mat4Mul(_lightMat,_base,_m);gl.uniformMatrix4fv(solidLoc.uModel,false,_lightMat);gl.uniform3fv(solidLoc.uBaseColor,carDark);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
     } else if (car.type === 'tank') {
       compose(_m, 0, sy+0.6, 0, 0, 0, sx*0.6, 1.2, sz*0.5);
       mat4Mul(_bodyMat, _base, _m); gl.uniformMatrix4fv(solidLoc.uModel, false, _bodyMat);
@@ -2234,7 +2246,7 @@
     const sp1 = findSpawn();
     players.push(makePlayer(sp1.x, sp1.z));
     if (splitScreen) { const sp2 = findSpawn(); players.push(makePlayer(sp2.x, sp2.z)); }
-    for(let i=0;i<24;i++){const sp=findVehicleSpawn(),style=VEHICLE_CATALOG[i%VEHICLE_CATALOG.length];freeCars.push(makeCar({type:'parked',vehicleClass:style.id,bodyColor:style.color,accentColor:[.4,.6,.9],size:style.size,x:sp.x,z:sp.z,angle:Math.random()*TAU}));}
+    for(let i=0;i<VEHICLE_CATALOG.length;i++){const sp=findVehicleSpawn(),style=VEHICLE_CATALOG[i%VEHICLE_CATALOG.length];freeCars.push(makeCar({type:'parked',vehicleClass:style.id,bodyColor:style.color,accentColor:[.4,.6,.9],size:style.size,x:sp.x,z:sp.z,angle:Math.random()*TAU}));}
     spawnPedestrians(30);
     running = true; gameOver = false; elapsed = 0;
     hud.classList.add('show');
