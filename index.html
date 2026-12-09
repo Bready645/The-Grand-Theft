@@ -1202,8 +1202,25 @@
     p.money -= cost; saveGame(); updateMoneyHud(); refreshGunStorePanel(); playSfx('pickup'); showNotification('PURCHASE COMPLETE','good');
   }
   let activeDealershipPlayer=null;
-  function vehiclePrice(v){const id=v.id;if(id==='hypercar')return 180000;if(['supercar','racecar'].includes(id))return 95000;if(['sports','convertible','limousine'].includes(id))return 42000;if(['bus','truck','fireengine','ambulance','tractor','camper'].includes(id))return 28000;if(['motorcycle','dirtbike','quadbike','scooter','bicycle','gokart'].includes(id))return 6500;return 16000;}
-  function openDealership(player){activeDealershipPlayer=player;const panel=document.getElementById('dealership-panel');document.getElementById('dealer-balance').textContent='
+  function vehiclePrice(v){const id=v.id;if(id==='hypercar')return 180000;if(id==='supercar'||id==='racecar')return 95000;if(id==='sports'||id==='convertible'||id==='limousine')return 42000;if(['bus','truck','fireengine','ambulance','tractor','camper'].includes(id))return 28000;if(['motorcycle','dirtbike','quadbike','scooter','bicycle','gokart'].includes(id))return 6500;return 16000;}
+  function openDealership(player){
+    activeDealershipPlayer=player;
+    const cash=String.fromCharCode(36);
+    document.getElementById('dealer-balance').textContent=cash+player.money.toLocaleString();
+    document.getElementById('dealer-catalog').innerHTML=VEHICLE_CATALOG.map(v=>'<div class="dealer-item"><strong>'+v.name+'</strong><small>'+v.id.toUpperCase()+' · '+cash+vehiclePrice(v).toLocaleString()+'</small><button data-dealer-buy="'+v.id+'">BUY VEHICLE</button></div>').join('');
+    const panel=document.getElementById('dealership-panel');panel.classList.add('show');panel.setAttribute('aria-hidden','false');
+    if(document.pointerLockElement)document.exitPointerLock();
+  }
+  function closeDealership(){const panel=document.getElementById('dealership-panel');panel.classList.remove('show');panel.setAttribute('aria-hidden','true');activeDealershipPlayer=null;}
+  function buyDealershipVehicle(id){
+    const p=activeDealershipPlayer,v=VEHICLE_CATALOG.find(x=>x.id===id);if(!p||!v)return;
+    const price=vehiclePrice(v);if(p.money<price){showNotification('NOT ENOUGH MONEY','bad');return;}
+    const b=buildings.find(x=>x.shopType==='dealership');const count=freeCars.filter(c=>c.vehicleClass===v.id).length;
+    const x=b.cx+(count%3-1)*7,z=b.maxZ+12+Math.floor(count/3)*7;
+    p.money-=price;freeCars.push(makeCar({type:'parked',vehicleClass:v.id,bodyColor:v.color,accentColor:[.5,.62,.78],size:v.size,x,z,angle:Math.PI/2}));
+    saveGame();updateMoneyHud();document.getElementById('dealer-balance').textContent=String.fromCharCode(36)+p.money.toLocaleString();
+    showNotification(v.name.toUpperCase()+' DELIVERED','good');playSfx('pickup');
+  }
     if(shopType==='health') {
       if(player.health>=player.maxHealth){showNotification('FULL HEALTH','good');return;}
       if(player.money<100){showNotification('NEED $100','bad');return;}
