@@ -248,6 +248,13 @@
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   const lerp = (a, b, t) => a + (b - a) * t;
   const rand = (a, b) => a + Math.random() * (b - a);
+  function terrainHeight(x,z){
+    const rolling=Math.sin(x*0.0017)*1.35+Math.cos(z*0.00145)*1.15+Math.sin((x+z)*0.0011)*0.8;
+    const hillA=3.8*Math.exp(-(((x-620)/360)**2+((z+420)/310)**2));
+    const hillB=2.8*Math.exp(-(((x+720)/420)**2+((z-610)/360)**2));
+    const valley=-1.6*Math.exp(-(((x+80)/280)**2+((z+760)/260)**2));
+    return rolling+hillA+hillB+valley;
+  }
 
   const CAM = { distance: 10.5, height: 5.2, lookAhead: 6.5, lookHeight: 1.7, posSmooth: 10.0, lookSmooth: 11.5 };
   const MOUSE_SENS = 0.0022;
@@ -588,6 +595,17 @@
   const planeIdx = new Uint16Array([0,1,2, 0,2,3]);
   const planePosBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, planePosBuf); gl.bufferData(gl.ARRAY_BUFFER, planeVerts, gl.STATIC_DRAW);
   const planeIdxBuf = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, planeIdxBuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, planeIdx, gl.STATIC_DRAW);
+  const TERRAIN_SEGMENTS=64,TERRAIN_SPAN=totalCity*1.2;
+  const terrainVerts=new Float32Array((TERRAIN_SEGMENTS+1)*(TERRAIN_SEGMENTS+1)*8),terrainIndices=new Uint16Array(TERRAIN_SEGMENTS*TERRAIN_SEGMENTS*6);
+  let tv=0,ti=0;
+  for(let z=0;z<=TERRAIN_SEGMENTS;z++)for(let x=0;x<=TERRAIN_SEGMENTS;x++){
+    const wx=-TERRAIN_SPAN/2+TERRAIN_SPAN*x/TERRAIN_SEGMENTS,wz=-TERRAIN_SPAN/2+TERRAIN_SPAN*z/TERRAIN_SEGMENTS;
+    const h=terrainHeight(wx,wz),hx=terrainHeight(wx+2,wz)-terrainHeight(wx-2,wz),hz=terrainHeight(wx,wz+2)-terrainHeight(wx,wz-2),nl=Math.hypot(hx,4,hz)||1;
+    terrainVerts.set([wx,h,wz,-hx/nl,4/nl,-hz/nl,wx/512,wz/512],tv);tv+=8;
+    if(x<TERRAIN_SEGMENTS&&z<TERRAIN_SEGMENTS){const a=z*(TERRAIN_SEGMENTS+1)+x,b=a+1,c=a+TERRAIN_SEGMENTS+1,d=c+1;terrainIndices.set([a,c,b,b,c,d],ti);ti+=6;}
+  }
+  const terrainPosBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,terrainPosBuf);gl.bufferData(gl.ARRAY_BUFFER,terrainVerts,gl.STATIC_DRAW);
+  const terrainIdxBuf=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,terrainIdxBuf);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,terrainIndices,gl.STATIC_DRAW);
 
   const wireVerts = new Float32Array([
     -0.5,-0.5,-0.5, 0.5,-0.5,-0.5, 0.5,-0.5,-0.5, 0.5,-0.5,0.5, 0.5,-0.5,0.5, -0.5,-0.5,0.5, -0.5,-0.5,0.5, -0.5,-0.5,-0.5,
@@ -746,7 +764,7 @@
       x: cfg.x, z: cfg.z, angle: cfg.angle || 0, vx: 0, vz: 0, vF: 0, vL: 0, speed: 0, wheelSpin: 0, steerAngle: 0,
       health: cfg.health || 2,
       driftPoints: 0, driftTime: 0, combo: 1,
-      aiStuckTime: 0, aiReverseTime: 0, aiReverseSteer: 1, aiFlank: (Math.random() - 0.5) * 12, aiLastX: cfg.x, aiLastZ: cfg.z
+      aiStuckTime:0,aiReverseTime:0,aiReverseSteer:1,aiFlank:(Math.random()-0.5)*12,aiLastX:cfg.x,aiLastZ:cfg.z,aiTacticTimer:rand(2,5),aiSide:Math.random()<0.5?-1:1
     };
   }
   function makePerson(x, z, angle, opts) {
@@ -758,7 +776,7 @@
       pedestrianAlive: true,
       wanderAngle: Math.random() * TAU,
       wanderTimer: Math.random() * 3,
-      fleeTimer: 0,
+      fleeTimer:0,sidewalkBuilding:-1,sidewalkWaypoint:0,sidewalkPause:rand(0,2),
       health: opts.health || 1,
       skinColor: opts.skinColor || [0.13, 0.18, 0.28],
       headColor: opts.headColor || [0.4, 0.35, 0.3]
@@ -867,7 +885,7 @@
       const sp = findSpawn();
       const skin = Math.random() < 0.5 ? [0.13, 0.18, 0.28] : [0.22, 0.16, 0.12];
       const head = Math.random() < 0.5 ? [0.4, 0.35, 0.3] : [0.55, 0.42, 0.32];
-      pedestrians.push(makePerson(sp.x, sp.z, Math.random() * TAU, { isPedestrian: true, skinColor: skin, headColor: head }));
+      const ped=makePerson(sp.x,sp.z,Math.random()*TAU,{isPedestrian:true,skinColor:skin,headColor:head});ped.sidewalkBuilding=Math.floor(Math.random()*Math.max(1,buildings.length));ped.sidewalkWaypoint=Math.floor(Math.random()*4);pedestrians.push(ped);
     }
   }
 
@@ -1291,50 +1309,36 @@
     if (person.gunCooldown > 0) person.gunCooldown -= dt;
   }
 
-  function updatePedestrians(dt) {
+  function pedestrianSidewalkPoint(ped,waypoint){
+    const b=buildings[clamp(ped.sidewalkBuilding,0,Math.max(0,buildings.length-1))];if(!b)return {x:ped.x,z:ped.z};
+    const o=5.4;return [{x:b.minX-o,z:b.minZ-o},{x:b.maxX+o,z:b.minZ-o},{x:b.maxX+o,z:b.maxZ+o},{x:b.minX-o,z:b.maxZ+o}][waypoint%4];
+  }
+  function updatePedestrians(dt){
     if(modOptions.freezePeds)return;
-    for (const ped of pedestrians) {
-      if (!ped.pedestrianAlive) continue;
-      let threat = null, threatDistance = Infinity;
-      for (const player of players) {
-        const entity = player.entity;
-        const d = Math.hypot(ped.x - entity.x, ped.z - entity.z);
-        if ((hasCommittedCrime && heat > 0) || (entity.type === 'person' && entity.gunArmed && d < 18)) {
-          if (d < threatDistance) { threat = entity; threatDistance = d; }
-        }
+    for(const ped of pedestrians){
+      if(!ped.pedestrianAlive)continue;
+      let threat=null,threatDistance=Infinity;
+      for(const player of players){
+        const entity=player.entity,d=Math.hypot(ped.x-entity.x,ped.z-entity.z);
+        const danger=(hasCommittedCrime&&heat>0&&d<85)||(entity.type==='person'&&entity.gunArmed&&d<24)||(entity.type==='player'&&entity.speed>28&&d<24);
+        if(danger&&d<threatDistance){threat=entity;threatDistance=d;}
       }
-      if (threat) ped.fleeTimer = 2;
-      if (ped.fleeTimer > 0 && threat) {
-        ped.fleeTimer -= dt;
-        const dx = ped.x - threat.x, dz = ped.z - threat.z;
-        const d = Math.hypot(dx, dz) || 1;
-        ped.vx = (dx / d) * 9; ped.vz = (dz / d) * 9;
-        ped.angle = Math.atan2(ped.vz, ped.vx);
-      } else {
-        ped.fleeTimer = Math.max(0, ped.fleeTimer - dt);
-        ped.wanderTimer -= dt;
-        if (ped.wanderTimer <= 0) {
-          ped.wanderTimer = 2 + Math.random() * 3;
-          ped.wanderAngle = Math.random() * TAU;
-        }
-        ped.vx = Math.cos(ped.wanderAngle) * 2.2;
-        ped.vz = Math.sin(ped.wanderAngle) * 2.2;
-        ped.angle = Math.atan2(ped.vz, ped.vx);
+      let dx=0,dz=0,speed=0;
+      if(threat){
+        const ax=ped.x-threat.x,az=ped.z-threat.z,d=Math.hypot(ax,az)||1,escape=Math.atan2(az,ax)+(Math.random()<0.5?0.35:-0.35);
+        dx=Math.cos(escape);dz=Math.sin(escape);speed=9.5;ped.fleeTimer=3;
+      }else{
+        if(ped.sidewalkBuilding<0||ped.sidewalkBuilding>=buildings.length)ped.sidewalkBuilding=Math.floor(Math.random()*buildings.length);
+        let point=pedestrianSidewalkPoint(ped,ped.sidewalkWaypoint),d=Math.hypot(point.x-ped.x,point.z-ped.z);
+        dx=point.x-ped.x;dz=point.z-ped.z;
+        if(d<2.2){ped.sidewalkWaypoint=(ped.sidewalkWaypoint+1)%4;if(Math.random()<0.07){ped.sidewalkBuilding=Math.floor(Math.random()*buildings.length);ped.sidewalkWaypoint=Math.floor(Math.random()*4);}point=pedestrianSidewalkPoint(ped,ped.sidewalkWaypoint);dx=point.x-ped.x;dz=point.z-ped.z;}
+        speed=ped.sidewalkPause>0?0:2.6;ped.sidewalkPause=Math.max(0,ped.sidewalkPause-dt);
+        for(const other of pedestrians){if(other===ped||!other.pedestrianAlive)continue;const sx=ped.x-other.x,sz=ped.z-other.z,sd=Math.hypot(sx,sz);if(sd>0.01&&sd<2.2){dx+=sx/sd*0.7;dz+=sz/sd*0.7;}}
       }
-      ped.x += ped.vx * dt; ped.z += ped.vz * dt;
-      collideBuildings(ped, PERSON_R);
-      clampToArena(ped);
-      for (const player of players) {
-        const entity = player.entity;
-        const d = Math.hypot(ped.x - entity.x, ped.z - entity.z);
-        if (entity.type === 'player' && d < CAR_R + PERSON_R + 0.5 && entity.speed > 15) {
-          killPedestrian(ped);
-          spawnParticle(ped.x, 1, ped.z, [0.6, 0.1, 0.15], { size: 35, grow: 3 });
-          addMoney(player, 25);
-          commitCrime(0.4);
-          break;
-        }
-      }
+      const len=Math.hypot(dx,dz)||1;ped.vx=lerp(ped.vx,dx/len*speed,Math.min(1,dt*4.5));ped.vz=lerp(ped.vz,dz/len*speed,Math.min(1,dt*4.5));
+      ped.x+=ped.vx*dt;ped.z+=ped.vz*dt;collideBuildings(ped,PERSON_R);clampToArena(ped);
+      if(Math.hypot(ped.vx,ped.vz)>0.2)ped.angle=Math.atan2(ped.vz,ped.vx);
+      for(const player of players){const entity=player.entity,d=Math.hypot(ped.x-entity.x,ped.z-entity.z);if(entity.type==='player'&&d<CAR_R+PERSON_R+0.5&&entity.speed>15){killPedestrian(ped);commitCrime(0.4);break;}}
     }
   }
 
@@ -1364,6 +1368,18 @@
           if (dot < 0) { e.vx -= dot * (dx/d); e.vz -= dot * (dz/d); e.vx *= 0.85; e.vz *= 0.85; }
         }
       }
+    }
+  }
+  function collideRoadblocks(e,radius){
+    radius=radius||(e.type==='person'?PERSON_R:CAR_R);
+    for(const block of cops){
+      if(block.type!=='block')continue;
+      const dx=e.x-block.x,dz=e.z-block.z,cs=Math.cos(block.angle),sn=Math.sin(block.angle),f=dx*cs+dz*sn,side=-dx*sn+dz*cs,hf=block.size[2]*0.5,hs=block.size[0]*0.5;
+      const qf=clamp(f,-hf,hf),qs=clamp(side,-hs,hs);let nf=f-qf,ns=side-qs,d=Math.hypot(nf,ns);
+      if(d>=radius)continue;
+      if(d<0.001){const pf=hf+radius-Math.abs(f),ps=hs+radius-Math.abs(side);if(pf<ps){nf=f>=0?1:-1;ns=0;}else{nf=0;ns=side>=0?1:-1;}d=1;}
+      const nx=(nf*cs-ns*sn)/d,nz=(nf*sn+ns*cs)/d,push=radius-d;e.x+=nx*push;e.z+=nz*push;
+      const into=e.vx*nx+e.vz*nz;if(into<0){e.vx-=into*nx;e.vz-=into*nz;e.vx*=0.62;e.vz*=0.62;}
     }
   }
   function clampToArena(e) {
@@ -1408,20 +1424,22 @@
     const approachSpeed = Math.max(ai.speed, 25);
     const leadTime = clamp(dist / approachSpeed, 0.05, 0.5);
     const perpX = -Math.sin(target.angle), perpZ = Math.cos(target.angle);
-    const tx = target.x + target.vx * leadTime + perpX * ai.aiFlank;
-    const tz = target.z + target.vz * leadTime + perpZ * ai.aiFlank;
+    const interceptTime=clamp(dist/Math.max(35,ai.speed+18),0.15,1.25);
+    const tx=target.x+target.vx*interceptTime+perpX*ai.aiFlank*0.45;
+    const tz=target.z+target.vz*interceptTime+perpZ*ai.aiFlank*0.45;
     const directAngle = Math.atan2(tz - ai.z, tx - ai.x);
     if (dist < 10) {
       const da = angularDiff(directAngle, ai.angle);
       return { throttle: 1, steer: clamp(da * 3, -1, 1), handbrake: false };
     }
-    const probeDist = clamp(dist, 15, 55);
-    const offsets = [-1.4, -0.9, -0.5, -0.2, 0, 0.2, 0.5, 0.9, 1.4];
+    ai.aiTacticTimer-=dt;if(ai.aiTacticTimer<=0){ai.aiTacticTimer=rand(2.5,5.5);ai.aiSide=Math.random()<0.5?-1:1;}
+    const probeDist=clamp(dist,15,65);
+    const offsets=[-1.65,-1.2,-0.8,-0.4,0,0.4,0.8,1.2,1.65];
     let bestAngle = directAngle, bestScore = -Infinity;
     for (let oi = 0; oi < offsets.length; oi++) {
       const testAngle = directAngle + offsets[oi];
-      const clearDist = pathClear(ai.x, ai.z, testAngle, probeDist, CAR_R + 1.5);
-      let score = clearDist / probeDist - Math.abs(offsets[oi]) * 0.4;
+      const clearDist=pathClear(ai.x,ai.z,testAngle,probeDist,CAR_R+2);let score=clearDist/probeDist-Math.abs(offsets[oi])*0.34;
+      for(const obstacle of freeCars.concat(cops)){if(obstacle===ai||obstacle.type==='block')continue;const ox=obstacle.x-ai.x,oz=obstacle.z-ai.z,along=ox*Math.cos(testAngle)+oz*Math.sin(testAngle),across=Math.abs(-ox*Math.sin(testAngle)+oz*Math.cos(testAngle));if(along>0&&along<probeDist&&across<CAR_R+3)score-=0.55*(1-along/probeDist);}
       score -= Math.abs(angularDiff(testAngle, ai.angle)) * 0.15;
       if (score > bestScore) { bestScore = score; bestAngle = testAngle; }
     }
@@ -1467,11 +1485,7 @@
     const cx = target.x + Math.cos(a) * dist, cz = target.z + Math.sin(a) * dist;
     const perp = a + Math.PI / 2;
     const lim = totalCity/2 - 15;
-    for (let i = -1; i <= 1; i += 2) {
-      const px = clamp(cx + Math.cos(perp) * i * 4, -lim, lim);
-      const pz = clamp(cz + Math.sin(perp) * i * 4, -lim, lim);
-      cops.push(makeCar({ bodyColor: POLICE_COLORS.body, accentColor: POLICE_COLORS.accent, size: [2.2, 0.7, 4.4], type: 'block', x: px, z: pz, angle: perp, health: 2 }));
-    }
+    for(let i=-1;i<=1;i++){const px=clamp(cx+Math.cos(perp)*i*5.2,-lim,lim),pz=clamp(cz+Math.sin(perp)*i*5.2,-lim,lim);if(pointInBuilding(px,pz,8))continue;cops.push(makeCar({bodyColor:POLICE_COLORS.body,accentColor:POLICE_COLORS.accent,size:[2.6,0.9,5.2],type:'block',x:px,z:pz,angle:perp,health:8}));}
   }
   function spawnHeli(target) {
     helis.push({ x: target.x + rand(-60, 60), z: target.z + rand(-60, 60), y: 32, angle: 0, rotorSpin: 0, vx: 0, vz: 0 });
@@ -1527,7 +1541,7 @@
       target = nearestPlayerEntity(c);
       const input = policeAI(c, target, dt);
       updateCarPhysics(c, input, dt);
-      collideBuildings(c, CAR_R);
+      collideBuildings(c,CAR_R);collideRoadblocks(c,CAR_R);
       clampToArena(c);
       for (let j = i - 1; j >= 0; j--) {
         const o = cops[j];
@@ -1810,19 +1824,15 @@
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, cubeIdxBuf);
   }
 
-  function drawGround(vp, camPos) {
-    setSolidCommon(vp, camPos);
-    gl.bindBuffer(gl.ARRAY_BUFFER, planePosBuf); gl.enableVertexAttribArray(solidLoc.aPos); gl.vertexAttribPointer(solidLoc.aPos, 3, gl.FLOAT, false, 32, 0);
-    gl.enableVertexAttribArray(solidLoc.aNormal); gl.vertexAttribPointer(solidLoc.aNormal, 3, gl.FLOAT, false, 32, 12);
-    gl.enableVertexAttribArray(solidLoc.aUV); gl.vertexAttribPointer(solidLoc.aUV, 2, gl.FLOAT, false, 32, 24);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, planeIdxBuf);
-    compose(_m, 0, 0, 0, 0, 0, totalCity * 1.2, 1, totalCity * 1.2);
-    gl.uniformMatrix4fv(solidLoc.uModel, false, _m);
-    gl.uniform3f(solidLoc.uBaseColor, 1.0, 1.0, 1.0);
-    gl.uniform3f(solidLoc.uEmissive, 0.03, 0.03, 0.05);
-    gl.uniform1f(solidLoc.uUseTexture, 1.0);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, cityTex); currentTex = cityTex;
-    gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
+  function drawGround(vp,camPos){
+    setSolidCommon(vp,camPos);gl.bindBuffer(gl.ARRAY_BUFFER,terrainPosBuf);
+    gl.enableVertexAttribArray(solidLoc.aPos);gl.vertexAttribPointer(solidLoc.aPos,3,gl.FLOAT,false,32,0);
+    gl.enableVertexAttribArray(solidLoc.aNormal);gl.vertexAttribPointer(solidLoc.aNormal,3,gl.FLOAT,false,32,12);
+    gl.enableVertexAttribArray(solidLoc.aUV);gl.vertexAttribPointer(solidLoc.aUV,2,gl.FLOAT,false,32,24);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,terrainIdxBuf);gl.uniformMatrix4fv(solidLoc.uModel,false,mat4());
+    gl.uniform3f(solidLoc.uBaseColor,1,1,1);gl.uniform3f(solidLoc.uEmissive,0.01,0.01,0.015);gl.uniform1f(solidLoc.uUseTexture,1);
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,cityTex);currentTex=cityTex;
+    gl.drawElements(gl.TRIANGLES,terrainIndices.length,gl.UNSIGNED_SHORT,0);
   }
   function drawBuildings(vp, camPos) {
     setSolidCommon(vp, camPos); bindCubeAttribs();
@@ -1839,30 +1849,43 @@
       visible.push(b);
       const tex = b.tex;
       if (currentTex !== tex) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); currentTex = tex; }
-      compose(_m, b.cx, b.h/2, b.cz, 0, 0, b.w, b.h, b.d);
+      const groundY=terrainHeight(b.cx,b.cz);
+      compose(_m,b.cx,groundY+b.h/2,b.cz,0,0,b.w,b.h,b.d);
       gl.uniformMatrix4fv(solidLoc.uModel, false, _m);
       gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
     }
-    // Distinctive fixed landmarks: stadium roof ring, airport canopy, warehouse vents and civic tower.
+    // Distinctive fixed landmarks, placed at each lot's elevation.
     gl.uniform1f(solidLoc.uUseTexture,0.0);
     for(const b of visible){
+      const groundY=terrainHeight(b.cx,b.cz);
       if(b.kind==='stadium'){
-        compose(_m,b.cx,b.h+0.6,b.cz,0,0,b.w*0.88,1.2,b.d*0.88);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,0.12,0.16,0.2);gl.uniform3f(solidLoc.uEmissive,0,0,0);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
-        compose(_m,b.cx,b.h+2.2,b.cz,0,0,4,3,4);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,0.25,0.3,0.34);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+        compose(_m,b.cx,groundY+b.h+0.6,b.cz,0,0,b.w*0.88,1.2,b.d*0.88);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,0.12,0.16,0.2);gl.uniform3f(solidLoc.uEmissive,0,0,0);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+        compose(_m,b.cx,groundY+b.h+2.2,b.cz,0,0,4,3,4);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,0.25,0.3,0.34);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
       } else if(b.kind==='airport'){
-        compose(_m,b.cx,b.h+0.7,b.cz,0,0,b.w*0.9,1.4,b.d*0.8);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,0.22,0.32,0.36);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+        compose(_m,b.cx,groundY+b.h+0.7,b.cz,0,0,b.w*0.9,1.4,b.d*0.8);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,0.22,0.32,0.36);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
       } else if(b.kind==='warehouse'){
-        for(let k=-1;k<=1;k++){compose(_m,b.cx+k*18,b.h+1.2,b.cz,0,0,5,2.4,5);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,0.18,0.2,0.2);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);}
+        for(let k=-1;k<=1;k++){compose(_m,b.cx+k*18,groundY+b.h+1.2,b.cz,0,0,5,2.4,5);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,0.18,0.2,0.2);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);}
       } else if(b.kind==='cityHall'){
-        compose(_m,b.cx,b.h+8,b.cz,0,0,18,16,18);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,0.36,0.31,0.24);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
-        compose(_m,b.cx,b.h+18,b.cz,0,0,4,4,4);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,0.42,0.37,0.29);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+        compose(_m,b.cx,groundY+b.h+8,b.cz,0,0,18,16,18);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,0.36,0.31,0.24);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+        compose(_m,b.cx,groundY+b.h+18,b.cz,0,0,4,4,4);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,0.42,0.37,0.29);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
       }
+    }
+    // Raised concrete sidewalks wrap each block; the front entrance stays open.
+    gl.uniform1f(solidLoc.uUseTexture,0);gl.uniform3f(solidLoc.uBaseColor,0.34,0.35,0.37);gl.uniform3f(solidLoc.uEmissive,0,0,0);
+    for(const b of visible){
+      const y=terrainHeight(b.cx,b.cz)+0.16,sw=3.2,gap=3.4,sideW=Math.max(1,(b.w-gap)/2);
+      compose(_m,b.minX+sideW/2,y,b.maxZ+4.8,0,0,sideW,0.28,sw);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+      compose(_m,b.maxX-sideW/2,y,b.maxZ+4.8,0,0,sideW,0.28,sw);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+      compose(_m,b.cx,y,b.minZ-4.8,0,0,b.w+sw*2,0.28,sw);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+      compose(_m,b.minX-4.8,y,b.cz,0,0,sw,0.28,b.d+sw*2);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+      compose(_m,b.maxX+4.8,y,b.cz,0,0,sw,0.28,b.d+sw*2);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
     }
     // Non-emissive entrance doors for every fixed building.
     for(const b of visible){
-      compose(_m,b.cx,2.0,b.maxZ+0.12,0,0,3.2,4.0,0.24);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);
+      const y=terrainHeight(b.cx,b.cz);
+      compose(_m,b.cx,y+2.0,b.maxZ+0.12,0,0,3.2,4.0,0.24);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);
       gl.uniform3f(solidLoc.uBaseColor,0.055,0.065,0.08);gl.uniform3f(solidLoc.uEmissive,0,0,0);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
-      compose(_m,b.cx,4.25,b.maxZ+0.16,0,0,4.4,0.35,0.3);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);
+      compose(_m,b.cx,y+4.25,b.maxZ+0.16,0,0,4.4,0.35,0.3);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);
       gl.uniform3fv(solidLoc.uBaseColor,b.shopType==='health'?[0.18,0.42,0.22]:b.shopType==='cafe'?[0.48,0.28,0.12]:[0.16,0.18,0.2]);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
     }
   }
@@ -1885,7 +1908,7 @@
     gl.uniform1f(solidLoc.uUseTexture, 0.0);
     const sx = car.size[0], sy = car.size[1], sz = car.size[2];
     const isPolice = car.type === 'cop' || car.type === 'block' || car.type === 'swat' || car.type === 'tank';
-    compose(_base, car.x, 0, car.z, 0, Math.PI/2 - car.angle, 1, 1, 1);
+    compose(_base,car.x,terrainHeight(car.x,car.z),car.z,0,Math.PI/2-car.angle,1,1,1);
     compose(_m, 0, sy*0.5, 0, 0, 0, sx, sy, sz);
     mat4Mul(_bodyMat, _base, _m);
     gl.uniformMatrix4fv(solidLoc.uModel, false, _bodyMat);
@@ -1951,12 +1974,13 @@
     gl.uniform1f(solidLoc.uUseTexture, 0.0);
     const skin = p.skinColor || [0.13, 0.18, 0.28];
     const head = p.headColor || [0.4, 0.35, 0.3];
-    compose(_m, p.x, 0.75, p.z, 0, Math.PI/2 - p.angle, 0.5, 1.1, 0.35);
+    const groundY=terrainHeight(p.x,p.z);
+    compose(_m,p.x,groundY+0.75,p.z,0,Math.PI/2-p.angle,0.5,1.1,0.35);
     gl.uniformMatrix4fv(solidLoc.uModel, false, _m);
     gl.uniform3fv(solidLoc.uBaseColor, skin);
     gl.uniform3f(solidLoc.uEmissive, 0.05, 0.10, 0.20);
     gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
-    compose(_m, p.x, 1.65, p.z, 0, Math.PI/2 - p.angle, 0.32, 0.32, 0.32);
+    compose(_m,p.x,groundY+1.65,p.z,0,Math.PI/2-p.angle,0.32,0.32,0.32);
     gl.uniformMatrix4fv(solidLoc.uModel, false, _m);
     gl.uniform3fv(solidLoc.uBaseColor, head);
     gl.uniform3f(solidLoc.uEmissive, 0.05, 0.03, 0.02);
@@ -2296,7 +2320,7 @@
         }
         if (p.onFoot) updateWalkPhysics(p.entity, input, p.camYaw, dt);
         else updateCarPhysics(p.entity, input, dt);
-        if(!p.insideBuilding){collideBuildings(p.entity);clampToArena(p.entity);}
+        if(!p.insideBuilding){collideBuildings(p.entity);collideRoadblocks(p.entity,p.onFoot?PERSON_R:CAR_R);clampToArena(p.entity);}
         else{p.entity.x=clamp(p.entity.x,p.interiorX-11.2,p.interiorX+11.2);p.entity.z=clamp(p.entity.z,-9.8,9.4);}
         if (p.onFoot && p.entity.gunArmed && keys['Space']) tryShoot(p);
         updateCamera(p.rig, p, dt);
