@@ -486,13 +486,13 @@
       }
     }
     const health=addBuilding(330,-330,'healthShop',{w:52,d:46,h:18,hue:115,glassy:false},'health');
-    const weapon=addBuilding(-330,330,'weaponShop',{w:52,d:46,h:20,hue:24,glassy:false},'weapon');
+    const cafe=addBuilding(-330,330,'cafe',{w:52,d:46,h:20,hue:24,glassy:false},'cafe');
     addBuilding(770,-770,'stadium',{w:96,d:88,h:20,hue:205,glassy:true},null);
     addBuilding(-770,770,'airport',{w:96,d:72,h:24,hue:190,glassy:true},null);
     addBuilding(770,770,'warehouse',{w:88,d:76,h:18,hue:42,glassy:false},null);
     addBuilding(-770,-770,'cityHall',{w:82,d:78,h:52,hue:32,glassy:false},null);
     shops[0].x=health.cx; shops[0].z=health.cz; shops[0].building=health;
-    shops[1].x=weapon.cx; shops[1].z=weapon.cz; shops[1].building=weapon;
+    shops[1].x=cafe.cx; shops[1].z=cafe.cz; shops[1].building=cafe;
     cityBuilt=true;
   }
   function pointInBuilding(x,z,margin) {
@@ -593,7 +593,7 @@
   let freeCars = [], cops = [], helis = [], bullets = [], copBullets = [], pedestrians = [];
   const shops = [
     { type: 'health', x: 330, z: -330, radius: 9, buildingId: 'health-clinic', building: null },
-    { type: 'weapon', x: -330, z: 330, radius: 9, buildingId: 'weapon-store', building: null }
+    { type: 'cafe', x: -330, z: 330, radius: 9, buildingId: 'cafe', building: null }
   ];
   let heat = 0;
   let hasCommittedCrime = false;
@@ -830,17 +830,10 @@
       spawnParticle(player.entity.x,1,player.entity.z,[0.3,1,0.4],{size:50,grow:4});
       showNotification('HEALED -$100','good');updateMoneyHud();saveGame();return;
     }
-    if(!player.weapons.shotgun) {
-      if(player.money<1000){showNotification('SHOTGUN $1000','bad');return;}
-      player.money-=1000;player.weapons.shotgun=true;player.currentWeapon='shotgun';
-      showNotification('SHOTGUN BOUGHT','good');updateMoneyHud();saveGame();return;
-    }
-    if(!player.weapons.smg) {
-      if(player.money<2000){showNotification('SMG $2000','bad');return;}
-      player.money-=2000;player.weapons.smg=true;player.currentWeapon='smg';
-      showNotification('SMG BOUGHT','good');updateMoneyHud();saveGame();return;
-    }
-    showNotification('ARMED TO MAX','good');
+    if(player.health>=player.maxHealth){showNotification('ALREADY RESTED','good');return;}
+    if(player.money<50){showNotification('NEED $50','bad');return;}
+    player.money-=50;player.health=Math.min(player.maxHealth,player.health+25);
+    showNotification('CAFE SNACK -$50','good');updateMoneyHud();saveGame();
   }
   function enterBuilding(player,b) {
     const index=Math.max(0,players.indexOf(player));
@@ -848,7 +841,7 @@
     player.insideBuilding=b; player.interiorX=totalCity*1.6+index*70;
     player.entity.x=player.interiorX;player.entity.z=0;player.entity.vx=0;player.entity.vz=0;player.entity.speed=0;
     player.camYaw=-Math.PI/2;player.camPitch=0;player.rig.init=false;
-    showNotification(b.shopType?(b.shopType==='health'?'ENTERED CLINIC':'ENTERED WEAPON STORE'):'ENTERED BUILDING','good');
+    showNotification(b.shopType?(b.shopType==='health'?'ENTERED CLINIC':'ENTERED CAFE'):'ENTERED BUILDING','good');
   }
   function exitBuilding(player) {
     const b=player.insideBuilding;if(!b||!player.outsidePosition)return;
@@ -1563,7 +1556,7 @@
       compose(_m,b.cx,2.0,b.maxZ+0.12,0,0,3.2,4.0,0.24);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);
       gl.uniform3f(solidLoc.uBaseColor,0.055,0.065,0.08);gl.uniform3f(solidLoc.uEmissive,0,0,0);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
       compose(_m,b.cx,4.25,b.maxZ+0.16,0,0,4.4,0.35,0.3);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);
-      gl.uniform3fv(solidLoc.uBaseColor,b.shopType==='health'?[0.18,0.42,0.22]:b.shopType==='weapon'?[0.48,0.28,0.12]:[0.16,0.18,0.2]);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+      gl.uniform3fv(solidLoc.uBaseColor,b.shopType==='health'?[0.18,0.42,0.22]:b.shopType==='cafe'?[0.48,0.28,0.12]:[0.16,0.18,0.2]);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
     }
   }
   function drawWalls(vp, camPos) {
@@ -1727,7 +1720,7 @@
   function drawInteriorRoom(player,vp,camPos) {
     setSolidCommon(vp,camPos);bindCubeAttribs();gl.uniform1f(solidLoc.uUseTexture,0.0);
     const x=player.interiorX,b=player.insideBuilding;
-    const palettes={r:[[0.34,0.28,0.22],[0.22,0.19,0.16],[0.48,0.39,0.28]],c:[[0.28,0.22,0.18],[0.16,0.14,0.13],[0.42,0.31,0.20]],o:[[0.16,0.20,0.25],[0.09,0.12,0.16],[0.28,0.34,0.4]],i:[[0.25,0.23,0.18],[0.13,0.13,0.12],[0.34,0.30,0.22]],p:[[0.22,0.25,0.26],[0.12,0.14,0.15],[0.36,0.38,0.36]],healthShop:[[0.20,0.30,0.22],[0.10,0.16,0.12],[0.34,0.45,0.34]],weaponShop:[[0.28,0.22,0.17],[0.12,0.10,0.09],[0.43,0.30,0.18]],stadium:[[0.20,0.24,0.29],[0.10,0.13,0.18],[0.32,0.36,0.42]],airport:[[0.18,0.26,0.3],[0.09,0.14,0.18],[0.34,0.4,0.44]],warehouse:[[0.25,0.23,0.19],[0.12,0.12,0.1],[0.34,0.3,0.24]],cityHall:[[0.3,0.27,0.22],[0.16,0.14,0.12],[0.4,0.36,0.3]]};
+    const palettes={r:[[0.34,0.28,0.22],[0.22,0.19,0.16],[0.48,0.39,0.28]],c:[[0.28,0.22,0.18],[0.16,0.14,0.13],[0.42,0.31,0.20]],o:[[0.16,0.20,0.25],[0.09,0.12,0.16],[0.28,0.34,0.4]],i:[[0.25,0.23,0.18],[0.13,0.13,0.12],[0.34,0.30,0.22]],p:[[0.22,0.25,0.26],[0.12,0.14,0.15],[0.36,0.38,0.36]],healthShop:[[0.20,0.30,0.22],[0.10,0.16,0.12],[0.34,0.45,0.34]],cafe:[[0.28,0.22,0.17],[0.12,0.10,0.09],[0.43,0.30,0.18]],stadium:[[0.20,0.24,0.29],[0.10,0.13,0.18],[0.32,0.36,0.42]],airport:[[0.18,0.26,0.3],[0.09,0.14,0.18],[0.34,0.4,0.44]],warehouse:[[0.25,0.23,0.19],[0.12,0.12,0.1],[0.34,0.3,0.24]],cityHall:[[0.3,0.27,0.22],[0.16,0.14,0.12],[0.4,0.36,0.3]]};
     const c=palettes[b.kind]||palettes.r;
     const box=(cx,cy,cz,w,h,d,color)=>{compose(_m,cx,cy,cz,0,0,w,h,d);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3fv(solidLoc.uBaseColor,color);gl.uniform3f(solidLoc.uEmissive,0,0,0);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);};
     box(x,-0.35,0,26,0.7,22,c[0]);box(x,2.5,-11,26,5,0.5,c[1]);
@@ -1807,7 +1800,7 @@
     mouseHint.style.display = (running && players.length === 1 && !mouseLocked) ? 'block' : 'none';
     if(p.insideBuilding){shopHint.classList.add('show');shopHint.innerHTML=p.insideBuilding.shopType?'<b>SHOP INTERIOR</b><br>WALK TO THE COUNTER · PRESS E TO BUY<br>PRESS E AT THE DOOR TO EXIT':'<b>BUILDING INTERIOR</b><br>PRESS E AT THE DOOR TO EXIT';}
     else {let nearDoor=null,doorDist=4.2;if(p.onFoot)for(const b of buildings){const d=Math.hypot(p.entity.x-b.cx,p.entity.z-(b.maxZ+2));if(d<doorDist){doorDist=d;nearDoor=b;}}
-      if(nearDoor){shopHint.classList.add('show');shopHint.innerHTML='<b>'+(nearDoor.shopType==='health'?'HEALTH CLINIC':nearDoor.shopType==='weapon'?'WEAPON STORE':'BUILDING')+'</b><br>PRESS E TO ENTER';}else shopHint.classList.remove('show');}
+      if(nearDoor){shopHint.classList.add('show');shopHint.innerHTML='<b>'+(nearDoor.shopType==='health'?'HEALTH CLINIC':nearDoor.shopType==='cafe'?'CAFE':'BUILDING')+'</b><br>PRESS E TO ENTER';}else shopHint.classList.remove('show');}
   }
 
   function drawMinimap() {
