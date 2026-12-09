@@ -769,6 +769,7 @@
     p:{w:52,d:48,h:30,hue:185,glassy:true}
   };
   const buildings=[];
+  let dealershipShowroomCars=[];
   let cityBuilt=false;
   function makeBuildingSign(name,shopType){
     const c=document.createElement('canvas');c.width=512;c.height=64;const g=c.getContext('2d');g.fillStyle='#111c26';g.fillRect(0,0,512,64);
@@ -806,6 +807,11 @@
     addBuilding(-770,770,'airport',{w:96,d:72,h:24,hue:190,glassy:true},null);
     addBuilding(770,770,'warehouse',{w:88,d:76,h:18,hue:42,glassy:false},null);
     addBuilding(-770,-770,'cityHall',{w:82,d:78,h:52,hue:32,glassy:false},null);
+    dealershipShowroomCars=[
+      makeCar({type:'display',vehicleClass:'sports',bodyColor:[.72,.08,.1],accentColor:[.9,.75,.25],size:[2.1,.58,4.3],x:dealership.cx-16,z:dealership.cz-4,angle:Math.PI/2}),
+      makeCar({type:'display',vehicleClass:'supercar',bodyColor:[.9,.48,.08],accentColor:[.9,.85,.55],size:[2.15,.48,4.6],x:dealership.cx,z:dealership.cz-4,angle:Math.PI/2}),
+      makeCar({type:'display',vehicleClass:'sedan',bodyColor:[.12,.28,.48],accentColor:[.5,.7,.9],size:[2.2,.72,4.5],x:dealership.cx+16,z:dealership.cz-4,angle:Math.PI/2})
+    ];
     shops[3]={type:'dealership',x:dealership.cx,z:dealership.cz,radius:12,building:dealership};
     shops[0].x=health.cx; shops[0].z=health.cz; shops[0].building=health;
     shops[1].x=cafe.cx; shops[1].z=cafe.cz; shops[1].building=cafe;
@@ -831,7 +837,7 @@
     opts = opts || {};
     return {
       type: 'person', x, z, angle: angle || 0, vx: 0, vz: 0, speed: 0,
-      gunArmed: false, gunCooldown: 0,
+      gunArmed: false, gunCooldown: 0, animTime:0,jumpVelocity:0,jumpHeight:0,
       isPedestrian: !!opts.isPedestrian,
       pedestrianAlive: true,
       wanderAngle: Math.random() * TAU,
@@ -1418,7 +1424,7 @@
         for(const other of pedestrians){if(other===ped||!other.pedestrianAlive)continue;const sx=ped.x-other.x,sz=ped.z-other.z,sd=Math.hypot(sx,sz);if(sd>0.01&&sd<2.2){dx+=sx/sd*0.7;dz+=sz/sd*0.7;}}
       }
       const len=Math.hypot(dx,dz)||1;ped.vx=lerp(ped.vx,dx/len*speed,Math.min(1,dt*4.5));ped.vz=lerp(ped.vz,dz/len*speed,Math.min(1,dt*4.5));
-      ped.x+=ped.vx*dt;ped.z+=ped.vz*dt;collideBuildings(ped,PERSON_R);collideRoadblocks(ped,PERSON_R);clampToArena(ped);
+      ped.x+=ped.vx*dt;ped.z+=ped.vz*dt;ped.speed=Math.hypot(ped.vx,ped.vz);ped.animTime=(ped.animTime||0)+dt*Math.max(1,ped.speed*.65);collideBuildings(ped,PERSON_R);collideRoadblocks(ped,PERSON_R);clampToArena(ped);
       if(Math.hypot(ped.vx,ped.vz)>0.2)ped.angle=Math.atan2(ped.vz,ped.vx);
       for(const player of players){const entity=player.entity,d=Math.hypot(ped.x-entity.x,ped.z-entity.z);if(entity.type==='player'&&d<CAR_R+PERSON_R+0.5&&entity.speed>15){killPedestrian(ped);commitCrime(0.4);break;}}
     }
@@ -2160,6 +2166,7 @@
     if(viewer&&viewer.insideBuilding){drawInteriorRoom(viewer,vp,camPos);return;}
     drawGround(vp,camPos);drawBuildings(vp,camPos);drawWalls(vp,camPos);
     for(let i=0;i<freeCars.length;i++){const c=freeCars[i];if(sphereVisible(c.x,1,c.z,4))drawCarMesh(c,vp,camPos,flashTime);}
+    for(const c of dealershipShowroomCars)if(sphereVisible(c.x,1,c.z,6))drawCarMesh(c,vp,camPos,flashTime);
     for(let i=0;i<cops.length;i++){const c=cops[i];if(sphereVisible(c.x,1,c.z,4))drawCarMesh(c,vp,camPos,flashTime);}
     for(const ped of pedestrians)if(ped.pedestrianAlive&&sphereVisible(ped.x,1,ped.z,3))drawPerson(ped,vp,camPos);
     for(const p of players){if(p.insideBuilding)continue;if(p.onFoot){if(sphereVisible(p.entity.x,1,p.entity.z,3))drawPerson(p.entity,vp,camPos);}else if(sphereVisible(p.entity.x,1,p.entity.z,4))drawCarMesh(p.entity,vp,camPos,flashTime);}
