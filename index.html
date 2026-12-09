@@ -148,8 +148,8 @@
 
   // ============ CONSTANTS ============
   // Fixed, authored city layout; the world geometry never changes between sessions.
-  const BLOCK_SIZE = 100;
-  const cityBlocks = 17;
+  const BLOCK_SIZE = 110;
+  const cityBlocks = 25;
   const totalCity = cityBlocks * BLOCK_SIZE;
   const CAR_R = 2.2;
   const PERSON_R = 0.8;
@@ -403,10 +403,10 @@
     return createTexFromCanvas(c, true);
   })();
 
-  function makeFacade(hue, glassy) {
-    const S = 256, c = makeCanvas(S), g = c.getContext('2d');
-    // Stable per-style texture details; they are identical on every game load.
-    let seed = (Math.floor(hue * 97) + (glassy ? 7919 : 1543)) >>> 0;
+  function makeFacade(hue, glassy, seedOverride) {
+    const S = 128, c = makeCanvas(S), g = c.getContext('2d');
+    // Each lot gets a unique deterministic texture, identical on every load.
+    let seed = (seedOverride == null ? Math.floor(hue * 97) + (glassy ? 7919 : 1543) : seedOverride) >>> 0;
     const stableRandom = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
     g.fillStyle = `hsl(${hue}, 15%, ${glassy ? 22 : 32}%)`; g.fillRect(0, 0, S, S);
     const img = g.getImageData(0, 0, S, S);
@@ -429,62 +429,74 @@
   const facadeTexes = [makeFacade(210, true), makeFacade(280, true), makeFacade(30, false), makeFacade(0, false), makeFacade(190, true), makeFacade(45, false)];
 
   // ============ WORLD ============
-  // Fixed authored lot plan: r residential, c commercial, o office,
-  // i industrial, p public/civic, . open lot/road. No random building placement.
+  // Fixed 25x25 authored city plan: r homes, c shops, o offices, i industry, p civic.
   const CITY_PLAN = [
-    "i..i..r..r..i..i..",
-    ".r..r..c..c..r..r.",
-    "r..o..r..r..o..r..",
-    "..c..r..p..r..c...",
-    "o..r..i..r..i..r.o",
-    ".r..c..r..r..c..r.",
-    "r..i..r..o..r..i..r",
-    "..r..c.......c..r..",
-    "o..r...p...r...r..o",
-    "..r..c.......c..r..",
-    "r..i..r..o..r..i..r",
-    ".r..c..r..r..c..r.",
-    "o..r..i..r..i..r.o",
-    "..c..r..p..r..c...",
-    "r..o..r..r..o..r..",
-    ".r..r..c..c..r..r.",
-    "i..i..r..r..i..i.."
+    "i..i..r..r..i..i..r..r..i..",
+    ".r..r..c..c..r..r..c..c..r.",
+    "r..o..r..r..o..r..r..o..r..r",
+    "..c..r..p..r..c..r..p..r..c..",
+    "o..r..i..r..i..r..i..r..i..r.o",
+    ".r..c..r..r..c..r..r..c..r..r.",
+    "r..i..r..o..r..i..r..o..r..i..r",
+    "..r..c.......c..r..c.......c..r..",
+    "o..r...p...r...r..r...p...r...r..o",
+    "..r..c.......c..r..c.......c..r..",
+    "r..i..r..o..r..i..r..o..r..i..r",
+    ".r..c..r..r..c..r..r..c..r..r..c.",
+    "o..r..i..r..i..r..i..r..i..r..o",
+    "..c..r..p..r..c..r..p..r..c..r..",
+    "r..o..r..r..o..r..r..o..r..r..o..r",
+    ".r..r..c..c..r..r..c..c..r..r..c.",
+    "i..i..r..r..i..i..r..r..i..i..r..i",
+    ".r..c..r..r..c..r..r..c..r..r..c.",
+    "r..o..r..p..r..o..r..p..r..o..r..r",
+    "..r..c.......c..r..c.......c..r..",
+    "o..r..i..r..i..r..i..r..i..r..o",
+    ".r..c..r..r..c..r..r..c..r..r..c.",
+    "r..i..r..o..r..i..r..o..r..i..r",
+    "..c..r..p..r..c..r..p..r..c..r..",
+    "i..i..r..r..i..i..r..r..i..i..r..i"
   ];
   const lotStyles = {
-    r: { w: 34, d: 34, h: 13, tex: 2 },
-    c: { w: 42, d: 38, h: 19, tex: 3 },
-    o: { w: 48, d: 44, h: 62, tex: 0 },
-    i: { w: 54, d: 48, h: 16, tex: 5 },
-    p: { w: 46, d: 42, h: 25, tex: 4 }
+    r:{w:42,d:40,h:15,hue:28,glassy:false},
+    c:{w:48,d:44,h:22,hue:5,glassy:false},
+    o:{w:54,d:50,h:74,hue:210,glassy:true},
+    i:{w:62,d:54,h:19,hue:45,glassy:false},
+    p:{w:52,d:48,h:30,hue:185,glassy:true}
   };
-  const buildings = [];
+  const buildings=[];
+  let cityBuilt=false;
+  function addBuilding(px,pz,kind,style,shopType) {
+    const b={cx:px,cz:pz,w:style.w,d:style.d,h:style.h,kind,shopType:shopType||null,
+      minX:px-style.w/2,maxX:px+style.w/2,minZ:pz-style.d/2,maxZ:pz+style.d/2,edgeColor:[0,0,0]};
+    b.tex=makeFacade(style.hue,!!style.glassy,((buildings.length+1)*2654435761)>>>0);
+    buildings.push(b); return b;
+  }
   function buildCity() {
-    buildings.length = 0;
-    for (let bz = 0; bz < CITY_PLAN.length; bz++) {
-      const row = CITY_PLAN[bz].slice(0, cityBlocks);
-      for (let bx = 0; bx < row.length; bx++) {
-        const kind = row[bx], style = lotStyles[kind];
-        if (!style) continue;
-        const px = -totalCity/2 + BLOCK_SIZE/2 + bx*BLOCK_SIZE;
-        const pz = -totalCity/2 + BLOCK_SIZE/2 + bz*BLOCK_SIZE;
-        // Keep the start plaza and fixed service lots clear.
-        if (Math.hypot(px,pz)<78 || (Math.abs(px-250)<42&&Math.abs(pz+250)<42) ||
-            (Math.abs(px+250)<42&&Math.abs(pz-250)<42)) continue;
-        buildings.push({cx:px,cz:pz,w:style.w,d:style.d,h:style.h,
-          minX:px-style.w/2,maxX:px+style.w/2,minZ:pz-style.d/2,maxZ:pz+style.d/2,
-          texIndex:style.tex,kind,edgeColor:[0,0,0]});
+    if(cityBuilt)return;
+    buildings.length=0;
+    for(let bz=0;bz<CITY_PLAN.length;bz++) {
+      const row=CITY_PLAN[bz].slice(0,cityBlocks);
+      for(let bx=0;bx<row.length;bx++) {
+        const kind=row[bx],style=lotStyles[kind]; if(!style)continue;
+        const px=-totalCity/2+BLOCK_SIZE/2+bx*BLOCK_SIZE;
+        const pz=-totalCity/2+BLOCK_SIZE/2+bz*BLOCK_SIZE;
+        if(Math.hypot(px,pz)<105||(Math.abs(px-385)<48&&Math.abs(pz+385)<48)||
+           (Math.abs(px+385)<48&&Math.abs(pz-385)<48))continue;
+        addBuilding(px,pz,kind,style,null);
       }
     }
+    const health=addBuilding(385,-385,'healthShop',{w:52,d:46,h:18,hue:115,glassy:false},'health');
+    const weapon=addBuilding(-385,385,'weaponShop',{w:52,d:46,h:20,hue:24,glassy:false},'weapon');
+    shops[0].x=health.cx; shops[0].z=health.cz; shops[0].building=health;
+    shops[1].x=weapon.cx; shops[1].z=weapon.cz; shops[1].building=weapon;
+    cityBuilt=true;
   }
-  function pointInBuilding(x, z, margin) {
-    margin = margin || 0;
-    for (let i = 0; i < buildings.length; i++) {
-      const b = buildings[i];
-      if (x > b.minX - margin && x < b.maxX + margin && z > b.minZ - margin && z < b.maxZ + margin) return true;
-    }
+  function pointInBuilding(x,z,margin) {
+    margin=margin||0;
+    for(let i=0;i<buildings.length;i++){const b=buildings[i];if(x>b.minX-margin&&x<b.maxX+margin&&z>b.minZ-margin&&z<b.maxZ+margin)return true;}
     return false;
   }
-
   // ============ ENTITIES ============
   function makeCar(cfg) {
     return {
@@ -562,7 +574,8 @@
       weapons: { pistol: true, shotgun: false, smg: false },
       currentWeapon: 'pistol',
       timeSinceDamage: 99,
-      respawnX: spawnX, respawnZ: spawnZ
+      respawnX: spawnX, respawnZ: spawnZ,
+      insideBuilding: null, outsidePosition: null, interiorX: 0
     };
     const saved = savedProfiles[playerIndex];
     if (saved && Number.isFinite(saved.money)) player.money = Math.max(0, Math.floor(saved.money));
@@ -576,8 +589,8 @@
 
   let freeCars = [], cops = [], helis = [], bullets = [], copBullets = [], pedestrians = [];
   const shops = [
-    { type: 'health', x: 200, z: -200, radius: 9, buildingId: 'health-clinic' },
-    { type: 'weapon', x: -200, z: 200, radius: 9, buildingId: 'weapon-store' }
+    { type: 'health', x: 385, z: -385, radius: 9, buildingId: 'health-clinic', building: null },
+    { type: 'weapon', x: -385, z: 385, radius: 9, buildingId: 'weapon-store', building: null }
   ];
   let heat = 0;
   let hasCommittedCrime = false;
@@ -806,87 +819,71 @@
   }
 
   // ============ INTERACTIONS ============
+  function purchaseShop(player,shopType) {
+    if(shopType==='health') {
+      if(player.health>=player.maxHealth){showNotification('FULL HEALTH','good');return;}
+      if(player.money<100){showNotification('NEED $100','bad');return;}
+      player.money-=100;player.health=player.maxHealth;
+      spawnParticle(player.entity.x,1,player.entity.z,[0.3,1,0.4],{size:50,grow:4});
+      showNotification('HEALED -$100','good');updateMoneyHud();saveGame();return;
+    }
+    if(!player.weapons.shotgun) {
+      if(player.money<1000){showNotification('SHOTGUN $1000','bad');return;}
+      player.money-=1000;player.weapons.shotgun=true;player.currentWeapon='shotgun';
+      showNotification('SHOTGUN BOUGHT','good');updateMoneyHud();saveGame();return;
+    }
+    if(!player.weapons.smg) {
+      if(player.money<2000){showNotification('SMG $2000','bad');return;}
+      player.money-=2000;player.weapons.smg=true;player.currentWeapon='smg';
+      showNotification('SMG BOUGHT','good');updateMoneyHud();saveGame();return;
+    }
+    showNotification('ARMED TO MAX','good');
+  }
+  function enterBuilding(player,b) {
+    const index=Math.max(0,players.indexOf(player));
+    player.outsidePosition={x:player.entity.x,z:player.entity.z,angle:player.entity.angle||0,camYaw:player.camYaw};
+    player.insideBuilding=b; player.interiorX=totalCity*1.6+index*70;
+    player.entity.x=player.interiorX;player.entity.z=0;player.entity.vx=0;player.entity.vz=0;player.entity.speed=0;
+    player.camYaw=-Math.PI/2;player.camPitch=0;player.rig.init=false;
+    showNotification(b.shopType?(b.shopType==='health'?'ENTERED CLINIC':'ENTERED WEAPON STORE'):'ENTERED BUILDING','good');
+  }
+  function exitBuilding(player) {
+    const b=player.insideBuilding;if(!b||!player.outsidePosition)return;
+    player.entity.x=b.cx;player.entity.z=b.maxZ+3.2;player.entity.vx=0;player.entity.vz=0;player.entity.speed=0;
+    player.camYaw=player.outsidePosition.camYaw;player.entity.angle=player.outsidePosition.angle;
+    player.insideBuilding=null;player.outsidePosition=null;player.rig.init=false;
+    showNotification('EXITED BUILDING','good');
+  }
   function tryInteract(player) {
-    if (player.onFoot) {
-      const e = player.entity;
-      for (const shop of shops) {
-        const d = Math.hypot(e.x - shop.x, e.z - shop.z);
-        if (d < shop.radius) {
-          if (shop.type === 'health') {
-            if (player.health >= player.maxHealth) { showNotification('FULL HEALTH', 'good'); return; }
-            if (player.money < 100) { showNotification('NEED $100', 'bad'); return; }
-            player.money -= 100;
-            player.health = player.maxHealth;
-            spawnParticle(e.x, 1, e.z, [0.3, 1, 0.4], { size: 50, grow: 4 });
-            showNotification('HEALED -$100', 'good');
-            updateMoneyHud();
-            return;
-          } else if (shop.type === 'weapon') {
-            if (!player.weapons.shotgun) {
-              if (player.money < 1000) { showNotification('SHOTGUN $1000', 'bad'); return; }
-              player.money -= 1000;
-              player.weapons.shotgun = true;
-              player.currentWeapon = 'shotgun';
-              showNotification('SHOTGUN BOUGHT', 'good');
-              updateMoneyHud();
-              return;
-            } else if (!player.weapons.smg) {
-              if (player.money < 2000) { showNotification('SMG $2000', 'bad'); return; }
-              player.money -= 2000;
-              player.weapons.smg = true;
-              player.currentWeapon = 'smg';
-              showNotification('SMG BOUGHT', 'good');
-              updateMoneyHud();
-              return;
-            } else {
-              showNotification('ARMED TO MAX', 'good');
-              return;
-            }
-          }
-        }
-      }
+    if(player.onFoot&&player.insideBuilding) {
+      const b=player.insideBuilding,e=player.entity;
+      if(b.shopType&&Math.hypot(e.x-player.interiorX,e.z+4)<5.5){purchaseShop(player,b.shopType);return;}
+      if(e.z>7.2&&Math.abs(e.x-player.interiorX)<5){exitBuilding(player);return;}
+      showNotification(b.shopType?'GO TO THE COUNTER OR EXIT':'GO TO THE EXIT','bad');return;
     }
     tryEnterExit(player);
   }
-
   function tryEnterExit(player) {
-    if (player.onFoot) {
-      const px = player.entity.x, pz = player.entity.z;
-      let best = null, bestD = 25;
-      for (const c of freeCars) { const d = (c.x - px)**2 + (c.z - pz)**2; if (d < bestD) { bestD = d; best = c; } }
-      for (const c of cops) { if (c.type === 'block') continue; const d = (c.x - px)**2 + (c.z - pz)**2; if (d < bestD) { bestD = d; best = c; } }
-      if (best) {
-        if (cops.indexOf(best) >= 0) {
-          cops.splice(cops.indexOf(best), 1);
-          commitCrime(0.6);
-          addMoney(player, 100);
-          showNotification('CARJACKED +$100', 'good');
-          best.type = 'player';
-          best.bodyColor = player === players[0] ? [0.043, 0.133, 0.2] : [0.15, 0.04, 0.10];
-          best.accentColor = player === players[0] ? [0.22, 0.91, 1.0] : [1.0, 0.24, 0.65];
-        } else {
-          freeCars.splice(freeCars.indexOf(best), 1);
-          best.type = 'player';
-        }
-        best.angle = player.camYaw;
-        player.entity = best;
-        player.onFoot = false;
-        player.lookYaw = 0; player.lookPitch = 0;
+    if(player.onFoot) {
+      const px=player.entity.x,pz=player.entity.z;let nearest=null,nearestD=4.2;
+      for(const b of buildings){const d=Math.hypot(px-b.cx,pz-(b.maxZ+2));if(d<nearestD){nearestD=d;nearest=b;}}
+      if(nearest){enterBuilding(player,nearest);return;}
+      let best=null,bestD=25;
+      for(const c of freeCars){const d=(c.x-px)**2+(c.z-pz)**2;if(d<bestD){bestD=d;best=c;}}
+      for(const c of cops){if(c.type==='block')continue;const d=(c.x-px)**2+(c.z-pz)**2;if(d<bestD){bestD=d;best=c;}}
+      if(best){
+        if(cops.indexOf(best)>=0){cops.splice(cops.indexOf(best),1);commitCrime(0.6);addMoney(player,100);showNotification('CARJACKED +$100','good');best.type='player';
+          best.bodyColor=player===players[0]?[0.043,0.133,0.2]:[0.15,0.04,0.10];best.accentColor=player===players[0]?[0.22,0.91,1.0]:[1.0,0.24,0.65];
+        } else {freeCars.splice(freeCars.indexOf(best),1);best.type='player';}
+        best.angle=player.camYaw;player.entity=best;player.onFoot=false;player.lookYaw=0;player.lookPitch=0;player.rig.init=false;
       }
     } else {
-      const car = player.entity;
-      car.type = 'parked';
-      freeCars.push(car);
-      const fx = Math.cos(car.angle), fz = Math.sin(car.angle);
-      const rx = -fz, rz = fx;
-      const person = makePerson(car.x + rx * 3, car.z + rz * 3, car.angle, {});
-      player.entity = person;
-      player.onFoot = true;
-      player.camYaw = car.angle;
-      player.camPitch = 0;
+      const car=player.entity;car.type='parked';freeCars.push(car);
+      const fx=Math.cos(car.angle),fz=Math.sin(car.angle),rx=-fz,rz=fx;
+      const person=makePerson(car.x+rx*3,car.z+rz*3,car.angle,{});
+      player.entity=person;player.onFoot=true;player.camYaw=car.angle;player.camPitch=0;player.rig.init=false;
     }
   }
-
   function tryShoot(player) {
     if (!player.onFoot) return;
     const e = player.entity;
@@ -1409,6 +1406,7 @@
       camPitch = player.lookPitch;
       dist = CAM.distance; height = CAM.height; lookMult = 1;
     }
+    if(player.insideBuilding){dist=6.2;height=3.4;lookMult=0.25;}
     const actualHeight = height + camPitch * 6;
     const fx = Math.cos(camYaw), fz = Math.sin(camYaw);
     let desiredPos = [entity.x - fx * dist, actualHeight, entity.z - fz * dist];
@@ -1533,14 +1531,20 @@
       const dx = b.cx - camX, dz = b.cz - camZ;
       if (dx*dx + dz*dz > 300*300) continue;
       visible.push(b);
-      const tex = facadeTexes[b.texIndex];
+      const tex = b.tex;
       if (currentTex !== tex) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); currentTex = tex; }
       compose(_m, b.cx, b.h/2, b.cz, 0, 0, b.w, b.h, b.d);
       gl.uniformMatrix4fv(solidLoc.uModel, false, _m);
       gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
     }
-    // No emissive outline pass: building edges are clean and unlit.
-
+    // Non-emissive entrance doors for every fixed building.
+    gl.uniform1f(solidLoc.uUseTexture,0.0);
+    for(const b of visible){
+      compose(_m,b.cx,2.0,b.maxZ+0.12,0,0,3.2,4.0,0.24);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);
+      gl.uniform3f(solidLoc.uBaseColor,0.055,0.065,0.08);gl.uniform3f(solidLoc.uEmissive,0,0,0);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+      compose(_m,b.cx,4.25,b.maxZ+0.16,0,0,4.4,0.35,0.3);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);
+      gl.uniform3f(solidLoc.uBaseColor,b.shopType==='health'?[0.18,0.42,0.22]:b.shopType==='weapon'?[0.48,0.28,0.12]:[0.16,0.18,0.2]);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+    }
   }
   function drawWalls(vp, camPos) {
     setSolidCommon(vp, camPos); bindCubeAttribs();
@@ -1718,21 +1722,33 @@
     gl.drawArrays(gl.POINTS, 0, particles.length);
     gl.depthMask(true); gl.disable(gl.BLEND);
   }
-  function drawWorld(vp, camPos, flashTime) {
-    extractFrustum(vp);
-    drawGround(vp, camPos); drawBuildings(vp, camPos); drawWalls(vp, camPos); drawShopPads(vp, camPos);
-    for (let i = 0; i < freeCars.length; i++) { const c = freeCars[i]; if (sphereVisible(c.x, 1, c.z, 4)) drawCarMesh(c, vp, camPos, flashTime); }
-    for (let i = 0; i < cops.length; i++) { const c = cops[i]; if (sphereVisible(c.x, 1, c.z, 4)) drawCarMesh(c, vp, camPos, flashTime); }
-    for (const ped of pedestrians) if (ped.pedestrianAlive && sphereVisible(ped.x, 1, ped.z, 3)) drawPerson(ped, vp, camPos);
-    for (let i = 0; i < players.length; i++) {
-      const p = players[i];
-      if (p.onFoot) { if (sphereVisible(p.entity.x, 1, p.entity.z, 3)) drawPerson(p.entity, vp, camPos); }
-      else { if (sphereVisible(p.entity.x, 1, p.entity.z, 4)) drawCarMesh(p.entity, vp, camPos, flashTime); }
-    }
-    for (let i = 0; i < helis.length; i++) { const h = helis[i]; if (sphereVisible(h.x, h.y, h.z, 6)) drawHeli(h, vp, camPos); }
-    drawBullets(vp, camPos); drawParticles(vp, camPos);
+  function drawInteriorRoom(player,vp,camPos) {
+    setSolidCommon(vp,camPos);bindCubeAttribs();gl.uniform1f(solidLoc.uUseTexture,0.0);
+    const x=player.interiorX,b=player.insideBuilding;
+    const palettes={r:[[0.34,0.28,0.22],[0.22,0.19,0.16],[0.48,0.39,0.28]],c:[[0.28,0.22,0.18],[0.16,0.14,0.13],[0.42,0.31,0.20]],o:[[0.16,0.20,0.25],[0.09,0.12,0.16],[0.28,0.34,0.4]],i:[[0.25,0.23,0.18],[0.13,0.13,0.12],[0.34,0.30,0.22]],p:[[0.22,0.25,0.26],[0.12,0.14,0.15],[0.36,0.38,0.36]],healthShop:[[0.20,0.30,0.22],[0.10,0.16,0.12],[0.34,0.45,0.34]],weaponShop:[[0.28,0.22,0.17],[0.12,0.10,0.09],[0.43,0.30,0.18]]};
+    const c=palettes[b.kind]||palettes.r;
+    const box=(cx,cy,cz,w,h,d,color)=>{compose(_m,cx,cy,cz,0,0,w,h,d);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3fv(solidLoc.uBaseColor,color);gl.uniform3f(solidLoc.uEmissive,0,0,0);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);};
+    box(x,-0.35,0,26,0.7,22,c[0]);box(x,2.5,-11,26,5,0.5,c[1]);
+    box(x-13,2.5,0,0.5,5,22,c[1]);box(x+13,2.5,0,0.5,5,22,c[1]);
+    box(x-7.25,2.5,11,11.5,5,0.5,c[1]);box(x+7.25,2.5,11,11.5,5,0.5,c[1]);box(x,4.45,11,3,1.1,0.5,c[1]);
+    if(b.shopType){box(x,0.75,-4,9,1.5,1.5,c[2]);box(x-8,1.5,-8,1,3,3,c[1]);box(x+8,1.5,-8,1,3,3,c[1]);box(x,2.1,-5.1,7,0.18,0.45,[0.55,0.52,0.42]);box(x,1.9,-5,5,0.28,0.22,b.shopType==='health'?[0.25,0.8,0.35]:[0.9,0.52,0.18]);}
+    else if(b.kind==='r'){box(x-6,0.55,-5,5,1.1,3,[0.26,0.18,0.14]);box(x+5,0.45,4,4,0.9,2.5,[0.32,0.24,0.18]);}
+    else if(b.kind==='o'){box(x,0.65,-4,10,1.3,2,[0.22,0.27,0.32]);for(let k=-1;k<=1;k++)box(x+k*4,1.4,-8,0.18,2.8,0.18,[0.35,0.38,0.4]);}
+    else if(b.kind==='i'){box(x-5,0.7,-5,5,1.4,3,[0.30,0.28,0.22]);box(x+5,1,-7,3,2,3,[0.22,0.24,0.23]);}
+    else{box(x,0.65,-4,8,1.3,2,[0.30,0.32,0.31]);box(x-8,1.3,-8,1,2.6,2,[0.28,0.30,0.31]);}
+    if(player.onFoot&&sphereVisible(player.entity.x,1,player.entity.z,3))drawPerson(player.entity,vp,camPos);
   }
-
+  function drawWorld(vp,camPos,flashTime,viewer) {
+    extractFrustum(vp);
+    if(viewer&&viewer.insideBuilding){drawInteriorRoom(viewer,vp,camPos);return;}
+    drawGround(vp,camPos);drawBuildings(vp,camPos);drawWalls(vp,camPos);
+    for(let i=0;i<freeCars.length;i++){const c=freeCars[i];if(sphereVisible(c.x,1,c.z,4))drawCarMesh(c,vp,camPos,flashTime);}
+    for(let i=0;i<cops.length;i++){const c=cops[i];if(sphereVisible(c.x,1,c.z,4))drawCarMesh(c,vp,camPos,flashTime);}
+    for(const ped of pedestrians)if(ped.pedestrianAlive&&sphereVisible(ped.x,1,ped.z,3))drawPerson(ped,vp,camPos);
+    for(const p of players){if(p.insideBuilding)continue;if(p.onFoot){if(sphereVisible(p.entity.x,1,p.entity.z,3))drawPerson(p.entity,vp,camPos);}else if(sphereVisible(p.entity.x,1,p.entity.z,4))drawCarMesh(p.entity,vp,camPos,flashTime);}
+    for(let i=0;i<helis.length;i++){const h=helis[i];if(sphereVisible(h.x,h.y,h.z,6))drawHeli(h,vp,camPos);}
+    drawBullets(vp,camPos);drawParticles(vp,camPos);
+  }
   // ============ HUD / UI ============
   const hud = document.getElementById('hud');
   const hudTimer = document.getElementById('hud-timer');
@@ -1794,19 +1810,9 @@
         if (d < shop.radius) { nearShop = shop; break; }
       }
     }
-    if (nearShop) {
-      shopHint.classList.add('show');
-      if (nearShop.type === 'health') shopHint.innerHTML = '<b>HEALTH SHOP</b><br>PRESS E · $100 FOR FULL HEAL';
-      else {
-        let msg = '<b>WEAPON SHOP</b><br>';
-        if (!p.weapons.shotgun) msg += 'PRESS E · SHOTGUN $1000';
-        else if (!p.weapons.smg) msg += 'PRESS E · SMG $2000';
-        else msg += 'ARMED TO MAX';
-        shopHint.innerHTML = msg;
-      }
-    } else {
-      shopHint.classList.remove('show');
-    }
+    if(p.insideBuilding){shopHint.classList.add('show');shopHint.innerHTML=p.insideBuilding.shopType?'<b>SHOP INTERIOR</b><br>WALK TO THE COUNTER · PRESS E TO BUY<br>PRESS E AT THE DOOR TO EXIT':'<b>BUILDING INTERIOR</b><br>PRESS E AT THE DOOR TO EXIT';}
+    else {let nearDoor=null,doorDist=4.2;if(p.onFoot)for(const b of buildings){const d=Math.hypot(p.entity.x-b.cx,p.entity.z-(b.maxZ+2));if(d<doorDist){doorDist=d;nearDoor=b;}}
+      if(nearDoor){shopHint.classList.add('show');shopHint.innerHTML='<b>'+(nearDoor.shopType==='health'?'HEALTH CLINIC':nearDoor.shopType==='weapon'?'WEAPON STORE':'BUILDING')+'</b><br>PRESS E TO ENTER';}else shopHint.classList.remove('show');}
   }
 
   function drawMinimap() {
@@ -1836,8 +1842,9 @@
     for (let i = 0; i < helis.length; i++) { const h = helis[i]; mmCtx.beginPath(); mmCtx.arc(cx + h.x*scale, cy + h.z*scale, 3, 0, TAU); mmCtx.fill(); }
     for (let i = 0; i < players.length; i++) {
       const p = players[i].entity;
+      const mapPos = players[i].outsidePosition || p;
       mmCtx.fillStyle = i === 0 ? '#38e8ff' : '#ff3ea5';
-      mmCtx.beginPath(); mmCtx.arc(cx + p.x*scale, cy + p.z*scale, 3.5, 0, TAU); mmCtx.fill();
+      mmCtx.beginPath(); mmCtx.arc(cx + mapPos.x*scale, cy + mapPos.z*scale, 3.5, 0, TAU); mmCtx.fill();
       mmCtx.strokeStyle = '#fff'; mmCtx.lineWidth = 0.8; mmCtx.stroke();
     }
   }
@@ -1944,7 +1951,7 @@
 
     if (appState === 'playing' && running) {
       elapsed += dt;
-      const target = players[0].entity;
+      const target = players[0].insideBuilding && players[0].outsidePosition ? players[0].outsidePosition : players[0].entity;
       for (let pi = 0; pi < players.length; pi++) {
         const p = players[pi];
         const input = pi === 0 ? getInputP1() : getInputP2();
@@ -1967,8 +1974,8 @@
         }
         if (p.onFoot) updateWalkPhysics(p.entity, input, p.camYaw, dt);
         else updateCarPhysics(p.entity, input, dt);
-        collideBuildings(p.entity);
-        clampToArena(p.entity);
+        if(!p.insideBuilding){collideBuildings(p.entity);clampToArena(p.entity);}
+        else{p.entity.x=clamp(p.entity.x,p.interiorX-11.2,p.interiorX+11.2);p.entity.z=clamp(p.entity.z,-9.8,9.4);}
         if (p.onFoot && p.entity.gunArmed && keys['Space']) tryShoot(p);
         updateCamera(p.rig, p, dt);
         p.timeSinceDamage += dt;
@@ -2024,13 +2031,13 @@
       gl.enable(gl.SCISSOR_TEST);
       const halfW = Math.floor(canvas.width / 2), fullH = canvas.height;
       gl.viewport(0, 0, halfW, fullH); gl.scissor(0, 0, halfW, fullH);
-      drawWorld(buildVP(players[0].rig, halfW / fullH), players[0].rig.pos, flashTime);
+      drawWorld(buildVP(players[0].rig, halfW / fullH), players[0].rig.pos, flashTime, players[0]);
       gl.viewport(halfW, 0, halfW, fullH); gl.scissor(halfW, 0, halfW, fullH);
-      drawWorld(buildVP(players[1].rig, halfW / fullH), players[1].rig.pos, flashTime);
+      drawWorld(buildVP(players[1].rig, halfW / fullH), players[1].rig.pos, flashTime, players[1]);
       gl.disable(gl.SCISSOR_TEST);
     } else if (appState === 'playing' && players.length === 1) {
       gl.viewport(0, 0, canvas.width, canvas.height);
-      drawWorld(buildVP(players[0].rig, canvas.width / canvas.height), players[0].rig.pos, flashTime);
+      drawWorld(buildVP(players[0].rig, canvas.width / canvas.height), players[0].rig.pos, flashTime, players[0]);
     } else {
       gl.viewport(0, 0, canvas.width, canvas.height);
       const t = performance.now() * 0.00015;
