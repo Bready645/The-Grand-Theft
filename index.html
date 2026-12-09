@@ -570,9 +570,13 @@
   const postProg=createProgram(postVS,postFS);
   const postLoc={aPos:gl.getAttribLocation(postProg,'aPos'),uScene:gl.getUniformLocation(postProg,'uScene'),uResolution:gl.getUniformLocation(postProg,'uResolution'),uTime:gl.getUniformLocation(postProg,'uTime'),uBloom:gl.getUniformLocation(postProg,'uBloom'),uGrain:gl.getUniformLocation(postProg,'uGrain'),uChroma:gl.getUniformLocation(postProg,'uChroma'),uVignette:gl.getUniformLocation(postProg,'uVignette')};
   const postBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,postBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+  // Keep the world renderer on the default framebuffer until the post-process
+  // pass has been verified on a range of browsers and GPU drivers.
+  const POST_PROCESSING_ENABLED = false;
   let postTexture=null,postFramebuffer=null,postDepth=null,postReady=false;
   function resizePostTarget(){
     postReady=false;
+    if(!POST_PROCESSING_ENABLED){gl.bindFramebuffer(gl.FRAMEBUFFER,null);return;}
     if(postTexture)gl.deleteTexture(postTexture);if(postFramebuffer)gl.deleteFramebuffer(postFramebuffer);if(postDepth)gl.deleteRenderbuffer(postDepth);
     postTexture=null;postFramebuffer=null;postDepth=null;
     if(!postProg||postLoc.aPos<0||!canvas.width||!canvas.height){gl.bindFramebuffer(gl.FRAMEBUFFER,null);return;}
@@ -2393,8 +2397,13 @@
 
   function renderFrame(flashTime) {
     currentTex = null;
-    gl.bindFramebuffer(gl.FRAMEBUFFER,postReady?postFramebuffer:null);
-    gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);
+    // Always start a frame on the visible canvas. This avoids a stale or
+    // incomplete off-screen target hiding every 3D draw call.
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    gl.viewport(0,0,canvas.width,canvas.height);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
+    gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);
     gl.disable(gl.SCISSOR_TEST);
     gl.clearColor(fogColor[0], fogColor[1], fogColor[2], 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -2418,8 +2427,8 @@
       const vp = mat4Mul(mat4(), proj, view);
       drawWorld(vp, camPos, flashTime);
     }
-    if(postReady)drawPostProcess(flashTime);
-    else gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    // Post-processing is intentionally bypassed; the scene is drawn directly.
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
   }
 
   const _vp = mat4();
