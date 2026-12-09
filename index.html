@@ -1221,6 +1221,7 @@
     saveGame();updateMoneyHud();document.getElementById('dealer-balance').textContent=String.fromCharCode(36)+p.money.toLocaleString();
     showNotification(v.name.toUpperCase()+' DELIVERED','good');playSfx('pickup');
   }
+  function purchaseShop(player,shopType) {
     if(shopType==='health') {
       if(player.health>=player.maxHealth){showNotification('FULL HEALTH','good');return;}
       if(player.money<100){showNotification('NEED $100','bad');return;}
