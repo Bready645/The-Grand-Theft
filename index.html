@@ -2183,7 +2183,7 @@
   }
   function toggleBigMap(force){
     const show=typeof force==='boolean'?force:!bigMap.classList.contains('show');
-    bigMap.classList.toggle('show',show);bigMap.setAttribute('aria-hidden',String(!show));if(show)drawBigMap();
+    bigMap.classList.toggle('show',show);bigMap.setAttribute('aria-hidden',String(!show));if(show){if(document.pointerLockElement&&document.exitPointerLock)document.exitPointerLock();drawBigMap();}
   }
   bigMapCanvas.addEventListener('click',e=>setWaypointFromMap(e.clientX,e.clientY));
   document.getElementById('big-map-close').addEventListener('click',()=>toggleBigMap(false));
