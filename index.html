@@ -883,6 +883,15 @@
     copSpawnTimer = 0; blockTimer = 0; elapsed = 0; gameOver = false; escapeNotified = false;
   }
 
+  function findVehicleSpawn(){
+    for(let i=0;i<120;i++){
+      const x=rand(-totalCity/2+24,totalCity/2-24),z=rand(-totalCity/2+24,totalCity/2-24);
+      if(pointInBuilding(x,z,7))continue;
+      if(freeCars.some(c=>Math.hypot(c.x-x,c.z-z)<13))continue;
+      return {x,z};
+    }
+    return findSpawn();
+  }
   function findSpawn() {
     for (let i = 0; i < 40; i++) {
       const a = Math.random() * TAU, d = rand(15, 70);
@@ -1039,7 +1048,8 @@
       rt: gp.buttons[7]?.value || 0, lt: gp.buttons[6]?.value || 0
     };
   }
-  function getInputP1() {
+  function getInputP1(){
+    if(bigMap.classList.contains('show'))return {throttle:0,steer:0,handbrake:false};
     let throttle = (keys['KeyW']?1:0) - (keys['KeyS']?1:0);
     let steer = (keys['KeyD']?1:0) - (keys['KeyA']?1:0);
     let handbrake = !!keys['Space'];
@@ -1057,7 +1067,8 @@
     }
     return { throttle, steer, handbrake };
   }
-  function getInputP2() {
+  function getInputP2(){
+    if(bigMap.classList.contains('show'))return {throttle:0,steer:0,handbrake:false};
     let throttle = (keys['ArrowUp']?1:0) - (keys['ArrowDown']?1:0);
     let steer = (keys['ArrowRight']?1:0) - (keys['ArrowLeft']?1:0);
     let handbrake = !!keys['ShiftRight'] || !!keys['ShiftLeft'];
@@ -1366,7 +1377,11 @@
     radius=radius||(e.type==='person'?PERSON_R:CAR_R);
     for(let i=0;i<buildings.length;i++){
       const b=buildings[i];
-      if(e.type==='person'&&Math.abs(e.x-b.cx)<2.7&&e.z>b.maxZ-2.4&&e.z<b.maxZ+radius+.4)continue;
+      if(e.type==='person'&&Math.abs(e.x-b.cx)<2.7&&e.z>b.maxZ-12&&e.z<b.maxZ+radius+.4)continue;
+      if(e.type==='person'&&e.x>b.minX&&e.x<b.maxX&&e.z>b.minZ&&e.z<b.maxZ){
+        const edges=[{d:e.x-b.minX,axis:'x',v:b.minX+radius},{d:b.maxX-e.x,axis:'x',v:b.maxX-radius},{d:e.z-b.minZ,axis:'z',v:b.minZ+radius},{d:b.maxZ-e.z,axis:'z',v:b.maxZ-radius}].sort((a,b)=>a.d-b.d);
+        const edge=edges[0];if(edge.d<radius){if(edge.axis==='x'){e.x=edge.v;e.vx=0;}else{e.z=edge.v;e.vz=0;}}continue;
+      }
       const cx = clamp(e.x, b.minX, b.maxX), cz = clamp(e.z, b.minZ, b.maxZ);
       const dx = e.x - cx, dz = e.z - cz;
       const d2 = dx*dx + dz*dz;
@@ -2231,7 +2246,7 @@
     const sp1 = findSpawn();
     players.push(makePlayer(sp1.x, sp1.z));
     if (splitScreen) { const sp2 = findSpawn(); players.push(makePlayer(sp2.x, sp2.z)); }
-    for(let i=0;i<24;i++){const sp=findSpawn(),style=VEHICLE_CATALOG[i%VEHICLE_CATALOG.length];freeCars.push(makeCar({type:'parked',vehicleClass:style.id,bodyColor:style.color,accentColor:[.4,.6,.9],size:style.size,x:sp.x,z:sp.z,angle:Math.random()*TAU}));}
+    for(let i=0;i<24;i++){const sp=findVehicleSpawn(),style=VEHICLE_CATALOG[i%VEHICLE_CATALOG.length];freeCars.push(makeCar({type:'parked',vehicleClass:style.id,bodyColor:style.color,accentColor:[.4,.6,.9],size:style.size,x:sp.x,z:sp.z,angle:Math.random()*TAU}));}
     spawnPedestrians(30);
     running = true; gameOver = false; elapsed = 0;
     hud.classList.add('show');
