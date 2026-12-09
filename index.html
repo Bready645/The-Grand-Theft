@@ -167,7 +167,7 @@
 <div id="hint-panel">
   <b>WASD</b> drive / walk &nbsp;·&nbsp; <b>SPACE</b> handbrake<br>
   <b>E</b> enter / exit car / use shop &nbsp;·&nbsp; <b>F</b> draw gun &nbsp;·&nbsp; <b>CLICK/SPACE</b> shoot<br>
-  <b>1 2 3</b> switch weapon &nbsp;·&nbsp; <b>Y H G J</b> camera
+  <b>1 2 3</b> switch weapon &nbsp;·&nbsp; <b>Y H G J</b> camera &nbsp;·&nbsp; <b>M</b> city map
   <div id="mouse-hint">CLICK TO ENABLE MOUSE LOOK</div>
 </div>
 
@@ -1254,7 +1254,7 @@
       const brake = -throttle;
       if (vF > 2.2) driveF = -62 * brake;
       else if(vF < -2.2)driveF=68*brake;
-      else driveF=-30*brake;
+      else driveF=-48*brake;
     }
     const rollingResistance=1.15*Math.sign(vF||0);
     const aeroDrag = 0.0038 * vF * Math.abs(vF);
@@ -1862,7 +1862,7 @@
       part(b.cx,gy+b.h/2,b.minZ+t/2,b.w,b.h,t);
       part(b.minX+t/2,gy+b.h/2,b.cz,t,b.h,b.d);
       part(b.maxX-t/2,gy+b.h/2,b.cz,t,b.h,b.d);
-      gl.uniform1f(solidLoc.uUseTexture,0);gl.uniform3f(solidLoc.uBaseColor,b.shopType?[.28,.27,.23]:[.22,.24,.25]);
+      gl.uniform1f(solidLoc.uUseTexture,0);gl.uniform3fv(solidLoc.uBaseColor,b.shopType?[.28,.27,.23]:[.22,.24,.25]);
       part(b.cx,gy+.12,b.cz,b.w-2,.24,b.d-2);
       gl.uniform1f(solidLoc.uUseTexture,1);gl.uniform3f(solidLoc.uBaseColor,1,1,1);
       if(b.shopType){
@@ -2159,7 +2159,7 @@
   ];
   function mapWorldToCanvas(size,x,z){const scale=size/(totalCity+60);return [size/2+x*scale,size/2+z*scale];}
   function drawPlayerArrow(ctx,x,y,angle,color,size){
-    ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.fillStyle=color;ctx.strokeStyle='#fff';ctx.lineWidth=1;
+    ctx.save();ctx.translate(x,y);ctx.rotate(angle+Math.PI/2);ctx.fillStyle=color;ctx.strokeStyle='#fff';ctx.lineWidth=1;
     ctx.beginPath();ctx.moveTo(0,-size);ctx.lineTo(size*.72,size*.75);ctx.lineTo(0,size*.35);ctx.lineTo(-size*.72,size*.75);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
   }
   function drawBigMap(){
@@ -2171,7 +2171,7 @@
     for(const b of buildings){const x=size/2+b.minX*scale,y=size/2+b.minZ*scale;ctx.fillRect(x,y,Math.max(2,b.w*scale),Math.max(2,b.d*scale));}
     ctx.font='bold 12px Arial';ctx.textAlign='center';ctx.textBaseline='middle';
     for(const place of MAP_PLACES){const [x,y]=mapWorldToCanvas(size,place.x,place.z);ctx.fillStyle=place.color;ctx.beginPath();ctx.arc(x,y,5,0,TAU);ctx.fill();ctx.fillText(place.name,x,y-13);}
-    if(waypoint){const [x,y]=mapWorldToCanvas(size,waypoint.x,waypoint.z);ctx.strokeStyle='#ffe27a';ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,11,0,TAU);ctx.stroke();ctx.fillStyle='#ffe27a';ctx.fillText('WAYPOINT',x,y-18);}
+    if(waypoint){const [x,y]=mapWorldToCanvas(size,waypoint.x,waypoint.z);if(players.length){const p=players[0],pos=p.outsidePosition||p.entity,[px,py]=mapWorldToCanvas(size,pos.x,pos.z);ctx.save();ctx.strokeStyle='#ffe27a';ctx.lineWidth=3;ctx.setLineDash([9,7]);ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(x,y);ctx.stroke();ctx.restore();}ctx.strokeStyle='#ffe27a';ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,11,0,TAU);ctx.stroke();ctx.fillStyle='#ffe27a';ctx.fillText('WAYPOINT',x,y-18);}
     if(players.length){const p=players[0],pos=p.outsidePosition||p.entity,[x,y]=mapWorldToCanvas(size,pos.x,pos.z);drawPlayerArrow(ctx,x,y,p.entity.angle||0,'#42e8ff',9);}
     ctx.fillStyle='#e6edf0';ctx.textAlign='left';ctx.font='bold 13px Arial';ctx.fillText('N ↑',16,22);
   }
@@ -2187,8 +2187,9 @@
   bigMapCanvas.addEventListener('click',e=>setWaypointFromMap(e.clientX,e.clientY));
   document.getElementById('big-map-close').addEventListener('click',()=>toggleBigMap(false));
   bigMap.addEventListener('click',e=>{if(e.target===bigMap)toggleBigMap(false);});
-  function drawMinimap() {
-    if (!minimap.classList.contains('show')) return;
+  function drawMinimap(){
+    if(bigMap.classList.contains('show'))drawBigMap();
+    if(!minimap.classList.contains('show'))return;
     const size = minimap.width, scale = size / (totalCity + 60);
     const cx = size / 2, cy = size / 2;
     mmCtx.clearRect(0, 0, size, size);
@@ -2200,7 +2201,7 @@
       mmCtx.fillRect(cx + b.minX*scale, cy + b.minZ*scale, (b.maxX-b.minX)*scale, (b.maxZ-b.minZ)*scale);
     }
     for(const place of MAP_PLACES){const [x,y]=mapWorldToCanvas(size,place.x,place.z);mmCtx.fillStyle=place.color;mmCtx.beginPath();mmCtx.arc(x,y,2.5,0,TAU);mmCtx.fill();}
-    if(waypoint){const [wx,wy]=mapWorldToCanvas(size,waypoint.x,waypoint.z);mmCtx.strokeStyle='#ffe27a';mmCtx.lineWidth=1.5;mmCtx.beginPath();mmCtx.arc(wx,wy,5,0,TAU);mmCtx.stroke();}
+    if(waypoint){const [wx,wy]=mapWorldToCanvas(size,waypoint.x,waypoint.z);mmCtx.strokeStyle='#ffe27a';mmCtx.lineWidth=1.5;mmCtx.beginPath();mmCtx.arc(wx,wy,5,0,TAU);mmCtx.stroke();const p=players[0],pos=p&&(p.outsidePosition||p.entity);if(pos){mmCtx.save();mmCtx.strokeStyle='#ffe27a';mmCtx.setLineDash([3,3]);mmCtx.beginPath();mmCtx.moveTo(cx+pos.x*scale,cy+pos.z*scale);mmCtx.lineTo(wx,wy);mmCtx.stroke();mmCtx.restore();}}
     for (const shop of shops) {
       mmCtx.fillStyle = shop.type === 'health' ? '#7dff8f' : shop.type === 'gun' ? '#ffcf70' : '#ffa62b';
       mmCtx.beginPath(); mmCtx.arc(cx + shop.x*scale, cy + shop.z*scale, 4, 0, TAU); mmCtx.fill();
