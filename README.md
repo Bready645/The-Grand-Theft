@@ -12,7 +12,8 @@ A browser-based, 3D open-city action sandbox. Explore a handcrafted city, drive 
 - **City map and waypoints:** Press **M** to open the full map, then click a location to set a waypoint. Your position and facing direction are shown on the map and minimap.
 - **32 vehicle classes:** Includes everyday cars, sports cars, supercars, hypercars, muscle cars, SUVs, off-road vehicles, pickups, vans, buses, trucks, motorcycles, scooters, dirt bikes, bicycles, emergency vehicles, and more.
 - **Driving and exploration:** Get into vehicles, drive around the city, and switch between walking and driving.
-- **Shops and equipment:** Visit the clinic, cafe, and gun store to use available services and equipment.
+- **Shops and equipment:** Visit the clinic, cafe, gun store, and Grand City Motors dealership. The dealership offers all 32 vehicle classes for purchase.
+- **In-game smartphone:** Press **P** to open Contacts, Messages, GPS, Camera, Vehicle, Bank, Dealer, and Dialer apps. Fictional in-game contacts include 911, 311, 555-0109 (taxi), 555-0142 (mechanic), and 555-0188 (dealership).
 - **Open-world activity:** Explore the city, encounter pedestrians and police, and respond to changing wanted levels.
 - **Settings:** Adjust graphics presets, render scale, visual effects, audio, and split-screen mode.
 
@@ -35,12 +36,14 @@ There is no separate game installer required for the browser version.
 | Key / input | Action |
 | --- | --- |
 | **W / A / S / D** | Move or drive |
-| **Space** | Handbrake while driving; shoot when armed |
+| **Space** | Jump on foot; handbrake while driving |
+| **Mouse click** | Shoot when armed |
 | **E** | Enter or exit a vehicle; interact with a shop |
 | **F** | Draw or holster your weapon |
 | **Mouse click** | Shoot when armed |
 | **1 / 2 / 3** | Switch weapon |
 | **M** | Open or close the city map |
+| **P** | Open or close the in-game phone |
 | **Esc** | Close the city map |
 | **Y / H / G / J** | Adjust the camera |
 
