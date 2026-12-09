@@ -327,7 +327,7 @@
   function updateEngineAudio(){
     if(!audioCtx||!engineGain||!players.length)return;
     const p=players[0],car=!p.onFoot&&!p.insideBuilding?p.entity:null,speed=car?Math.hypot(car.vx,car.vz):0;
-    const target=audioEnabled&&car?.type==='player'?.045+Math.min(speed/90,.8)*.09:0;
+    const target=(audioEnabled && car && car.type==='player') ? .045+Math.min(speed/90,.8)*.09 : 0;
     const rpm=car?48+Math.min(speed,100)*1.45:48;
     engineOscA.frequency.setTargetAtTime(rpm,audioCtx.currentTime,.07);engineOscB.frequency.setTargetAtTime(rpm*2.02,audioCtx.currentTime,.07);
     engineFilter.frequency.setTargetAtTime(260+Math.min(speed,100)*12,audioCtx.currentTime,.08);
@@ -1152,7 +1152,7 @@
     } else if (action === 'ammo-pistol') p.ammo.pistol += 60;
     else if (action === 'ammo-shotgun') { if (!p.weapons.shotgun) { showNotification('BUY THE SHOTGUN FIRST','bad'); return; } p.ammo.shotgun += 12; }
     else if (action === 'ammo-smg') { if (!p.weapons.smg) { showNotification('BUY THE SMG FIRST','bad'); return; } p.ammo.smg += 60; }
-    p.money -= cost; saveGame(); updateMoneyHud(); refreshGunStorePanel(); showNotification('PURCHASE COMPLETE -$' + cost,'good');
+    p.money -= cost; saveGame(); updateMoneyHud(); refreshGunStorePanel(); playSfx('pickup'); showNotification('PURCHASE COMPLETE -
   }
   function purchaseShop(player,shopType) {
     if(shopType==='health') {
@@ -1198,8 +1198,8 @@
     if(player.onFoot&&player.insideBuilding) {
       if(document.getElementById('gun-store-panel').classList.contains('show')) return;
       const b=player.insideBuilding,e=player.entity;
-      if(b.shopType&&Math.hypot(e.x-player.interiorX,e.z+4)<5.5){if(b.shopType==='gun')openGunStore(player);else purchaseShop(player,b.shopType);return;}
-      if(e.z>7.2&&Math.abs(e.x-player.interiorX)<5){exitBuilding(player);return;}
+      if(b.shopType&&Math.hypot(e.x-player.interiorX,e.z+4)<5.5){playSfx('door');if(b.shopType==='gun')openGunStore(player);else purchaseShop(player,b.shopType);return;}
+      if(e.z>7.2&&Math.abs(e.x-player.interiorX)<5){playSfx('door');exitBuilding(player);return;}
       showNotification(b.shopType?'GO TO THE COUNTER OR EXIT':'GO TO THE EXIT','bad');return;
     }
     tryEnterExit(player);
@@ -1208,12 +1208,1303 @@
     if(player.onFoot) {
       const px=player.entity.x,pz=player.entity.z;let nearest=null,nearestD=4.2;
       for(const b of buildings){const d=Math.hypot(px-b.cx,pz-(b.maxZ+2));if(d<nearestD){nearestD=d;nearest=b;}}
-      if(nearest){enterBuilding(player,nearest);return;}
+      if(nearest){playSfx('door');enterBuilding(player,nearest);return;}
       let best=null,bestD=25;
       for(const c of freeCars){const d=(c.x-px)**2+(c.z-pz)**2;if(d<bestD){bestD=d;best=c;}}
       for(const c of cops){if(c.type==='block')continue;const d=(c.x-px)**2+(c.z-pz)**2;if(d<bestD){bestD=d;best=c;}}
       if(best){
-        if(cops.indexOf(best)>=0){cops.splice(cops.indexOf(best),1);commitCrime(0.6);addMoney(player,100);showNotification('CARJACKED +$100','good');best.type='player';
+        if(cops.indexOf(best)>=0){playSfx('pickup');cops.splice(cops.indexOf(best),1);commitCrime(0.6);addMoney(player,100);showNotification('CARJACKED +$100','good');best.type='player';
+          best.bodyColor=player===players[0]?[0.043,0.133,0.2]:[0.15,0.04,0.10];best.accentColor=player===players[0]?[0.22,0.91,1.0]:[1.0,0.24,0.65];
+        } else {freeCars.splice(freeCars.indexOf(best),1);best.type='player';}
+        best.angle=player.camYaw;player.entity=best;player.onFoot=false;player.lookYaw=0;player.lookPitch=0;player.rig.init=false;
+      }
+    } else {
+      const car=player.entity;car.type='parked';freeCars.push(car);
+      const fx=Math.cos(car.angle),fz=Math.sin(car.angle),rx=-fz,rz=fx;
+      const person=makePerson(car.x+rx*3,car.z+rz*3,car.angle,{});
+      player.entity=person;player.onFoot=true;player.camYaw=car.angle;player.camPitch=0;player.rig.init=false;
+    }
+  }
+  function tryShoot(player) {
+    if (!player.onFoot) return;
+    const e = player.entity;
+    if (!e.gunArmed || e.gunCooldown > 0) return;
+    const wep = WEAPONS[player.currentWeapon];
+    if (!modOptions.infiniteAmmo && (player.ammo[player.currentWeapon] || 0) <= 0) { showNotification('OUT OF AMMO · VISIT THE GUN STORE','bad'); e.gunCooldown = 0.4; return; }
+    if(!modOptions.infiniteAmmo)player.ammo[player.currentWeapon]--;
+    e.gunCooldown = wep.cooldown;
+    playSfx('gun');
+    saveGame();
+    let dx = player.rig.look[0] - player.rig.pos[0];
+    let dy = player.rig.look[1] - player.rig.pos[1];
+    let dz = player.rig.look[2] - player.rig.pos[2];
+    const length = Math.hypot(dx, dy, dz) || 1;
+    dx /= length; dy /= length; dz /= length;
+    for (let i = 0; i < wep.pellets; i++) {
+      const spread = wep.spread > 0 ? (Math.random() - 0.5) * wep.spread * 2 : 0;
+      const c = Math.cos(spread), sn = Math.sin(spread);
+      const shotX = dx * c - dz * sn, shotZ = dx * sn + dz * c;
+      bullets.push({
+        x: e.x + shotX * 0.8, y: 1.0, z: e.z + shotZ * 0.8,
+        vx: shotX * 120, vy: dy * 120, vz: shotZ * 120,
+        life: wep.range / 120, damage: wep.damage, range: wep.range,
+        traveled: 0, ownerIndex: players.indexOf(player)
+      });
+    }
+    spawnParticle(e.x + dx * 0.8, 1.0 + dy * 0.8, e.z + dz * 0.8, [1.0, 0.9, 0.4], { size: 14, grow: 2 });
+    e.angle = Math.atan2(dz, dx);
+    commitCrime(0.15);
+  }
+
+  // ============ PHYSICS ============
+  function updateCarPhysics(car, input, dt) {
+    const speed = Math.hypot(car.vx, car.vz);
+    const speedFactor = clamp(speed / 92, 0, 1);
+    const maxSteer = lerp(0.62, 0.13, speedFactor);
+    const targetSteer = input.steer * maxSteer;
+    car.steerAngle += (targetSteer - car.steerAngle) * (1 - Math.exp(-dt * 7.5));
+    const fx = Math.cos(car.angle), fz = Math.sin(car.angle);
+    const rx = -fz, rz = fx;
+    let vF = car.vx * fx + car.vz * fz, vL = car.vx * rx + car.vz * rz;
+    const throttle = clamp(input.throttle * (modOptions.superSpeed ? 1.65 : 1), -1, 1);
+    let driveF = 0;
+    if (throttle > 0) {
+      driveF = 38 * throttle * clamp(1 - Math.max(0, vF) / 88, 0.12, 1);
+    } else if (throttle < 0) {
+      const brake = -throttle;
+      if (vF > 2.2) driveF = -62 * brake;
+      else if (vF < -2.2) driveF = 42 * brake;
+      else driveF = -20 * brake;
+    }
+    const rollingResistance = 1.15 * Math.sign(vF || 0);
+    const aeroDrag = 0.0038 * vF * Math.abs(vF);
+    vF += (driveF - rollingResistance - aeroDrag) * dt;
+    vF = clamp(vF, -22, modOptions.superSpeed ? 125 : 88);
+    const grip = (input.handbrake ? 1.35 : lerp(5.8, 3.7, speedFactor)) * (modOptions.superGrip ? 1.8 : 1);
+    const lateralAccel = clamp(-vL * grip, -24, 24);
+    vL += lateralAccel * dt;
+    const wheelbase = 4.1;
+    const yawRate = (Math.abs(vF) > 0.15 ? vF / wheelbase : 0) * Math.tan(car.steerAngle);
+    car.angle += yawRate * dt;
+    vL *= Math.exp(-(input.handbrake ? 0.7 : 2.4) * dt);
+    vF *= Math.exp(-0.015 * dt);
+    const nfx = Math.cos(car.angle), nfz = Math.sin(car.angle);
+    const nrx = -nfz, nrz = nfx;
+    car.vx = nfx * vF + nrx * vL;
+    car.vz = nfz * vF + nrz * vL;
+    car.x += car.vx * dt; car.z += car.vz * dt;
+    car.vF = vF; car.vL = vL;
+    car.speed = Math.hypot(car.vx, car.vz);
+    car.wheelSpin += vF * dt * 1.5;
+    const slip = Math.abs(vL);
+    if (car.speed > 15 && slip > 6) {
+      car.driftTime += dt;
+      car.combo = Math.min(1 + car.driftTime * 0.8, 6);
+      car.driftPoints += slip * dt * 1.2 * car.combo;
+      if (Math.random() < 0.75 && car.type === 'player') {
+        const backX = car.x - nfx * 1.4, backZ = car.z - nfz * 1.4;
+        const side = Math.random() < 0.5 ? 1 : -1;
+        spawnParticle(backX + nrx*side, 0.4, backZ + nrz*side, [0.53, 0.8, 1.0], { size: 22, grow: 0.5 });
+      }
+    } else {
+      car.driftTime = Math.max(0, car.driftTime - dt * 0.5);
+      if (car.driftTime === 0) car.combo = 1;
+    }
+  }
+
+  function updateWalkPhysics(person, input, camYaw, dt) {
+    const fx = Math.cos(camYaw), fz = Math.sin(camYaw);
+    const rx = -fz, rz = fx;
+    let mvx = fx * input.throttle + rx * input.steer;
+    let mvz = fz * input.throttle + rz * input.steer;
+    const mlen = Math.hypot(mvx, mvz);
+    let targetVX = 0, targetVZ = 0;
+    if (mlen > 0.05) {
+      const walkSpeed = WALK_MAX * (modOptions.fastRun ? 2.2 : 1);
+      targetVX = (mvx / mlen) * walkSpeed;
+      targetVZ = (mvz / mlen) * walkSpeed;
+    }
+    const k = Math.min(1, WALK_ACCEL * dt / WALK_MAX);
+    person.vx += (targetVX - person.vx) * k;
+    person.vz += (targetVZ - person.vz) * k;
+    person.x += person.vx * dt;
+    person.z += person.vz * dt;
+    if (mlen > 0.05) {
+      const targetAngle = Math.atan2(mvz, mvx);
+      let da = targetAngle - person.angle;
+      while (da > Math.PI) da -= TAU;
+      while (da < -Math.PI) da += TAU;
+      person.angle += da * Math.min(1, WALK_TURN * dt);
+    }
+    person.speed = Math.hypot(person.vx, person.vz);
+    if (person.gunCooldown > 0) person.gunCooldown -= dt;
+  }
+
+  function updatePedestrians(dt) {
+    if(modOptions.freezePeds)return;
+    for (const ped of pedestrians) {
+      if (!ped.pedestrianAlive) continue;
+      let threat = null, threatDistance = Infinity;
+      for (const player of players) {
+        const entity = player.entity;
+        const d = Math.hypot(ped.x - entity.x, ped.z - entity.z);
+        if ((hasCommittedCrime && heat > 0) || (entity.type === 'person' && entity.gunArmed && d < 18)) {
+          if (d < threatDistance) { threat = entity; threatDistance = d; }
+        }
+      }
+      if (threat) ped.fleeTimer = 2;
+      if (ped.fleeTimer > 0 && threat) {
+        ped.fleeTimer -= dt;
+        const dx = ped.x - threat.x, dz = ped.z - threat.z;
+        const d = Math.hypot(dx, dz) || 1;
+        ped.vx = (dx / d) * 9; ped.vz = (dz / d) * 9;
+        ped.angle = Math.atan2(ped.vz, ped.vx);
+      } else {
+        ped.fleeTimer = Math.max(0, ped.fleeTimer - dt);
+        ped.wanderTimer -= dt;
+        if (ped.wanderTimer <= 0) {
+          ped.wanderTimer = 2 + Math.random() * 3;
+          ped.wanderAngle = Math.random() * TAU;
+        }
+        ped.vx = Math.cos(ped.wanderAngle) * 2.2;
+        ped.vz = Math.sin(ped.wanderAngle) * 2.2;
+        ped.angle = Math.atan2(ped.vz, ped.vx);
+      }
+      ped.x += ped.vx * dt; ped.z += ped.vz * dt;
+      collideBuildings(ped, PERSON_R);
+      clampToArena(ped);
+      for (const player of players) {
+        const entity = player.entity;
+        const d = Math.hypot(ped.x - entity.x, ped.z - entity.z);
+        if (entity.type === 'player' && d < CAR_R + PERSON_R + 0.5 && entity.speed > 15) {
+          killPedestrian(ped);
+          spawnParticle(ped.x, 1, ped.z, [0.6, 0.1, 0.15], { size: 35, grow: 3 });
+          addMoney(player, 25);
+          commitCrime(0.4);
+          break;
+        }
+      }
+    }
+  }
+
+  function killPedestrian(ped) {
+    ped.pedestrianAlive = false;
+    setTimeout(() => {
+      const sp = findSpawn();
+      ped.x = sp.x; ped.z = sp.z;
+      ped.pedestrianAlive = true;
+      ped.health = 1;
+    }, 15000);
+  }
+
+  function collideBuildings(e, radius) {
+    radius = radius || (e.type === 'person' ? PERSON_R : CAR_R);
+    for (let i = 0; i < buildings.length; i++) {
+      const b = buildings[i];
+      const cx = clamp(e.x, b.minX, b.maxX), cz = clamp(e.z, b.minZ, b.maxZ);
+      const dx = e.x - cx, dz = e.z - cz;
+      const d2 = dx*dx + dz*dz;
+      if (d2 < radius * radius) {
+        const d = Math.sqrt(d2);
+        if (d > 0.01) {
+          const push = radius - d;
+          e.x += (dx/d) * push; e.z += (dz/d) * push;
+          const dot = e.vx * (dx/d) + e.vz * (dz/d);
+          if (dot < 0) { e.vx -= dot * (dx/d); e.vz -= dot * (dz/d); e.vx *= 0.85; e.vz *= 0.85; }
+        }
+      }
+    }
+  }
+  function clampToArena(e) {
+    const lim = totalCity / 2 - 2;
+    if (e.x < -lim) { e.x = -lim; e.vx = Math.abs(e.vx) * 0.3; }
+    if (e.x > lim) { e.x = lim; e.vx = -Math.abs(e.vx) * 0.3; }
+    if (e.z < -lim) { e.z = -lim; e.vz = Math.abs(e.vz) * 0.3; }
+    if (e.z > lim) { e.z = lim; e.vz = -Math.abs(e.vz) * 0.3; }
+  }
+
+  // ============ AI ============
+  function angularDiff(a, b) {
+    let d = a - b;
+    while (d > Math.PI) d -= TAU;
+    while (d < -Math.PI) d += TAU;
+    return d;
+  }
+  function pathClear(x, z, angle, dist, margin) {
+    const steps = 4, step = dist / steps;
+    for (let i = 1; i <= steps; i++) {
+      const t = i * step;
+      if (pointInBuilding(x + Math.cos(angle) * t, z + Math.sin(angle) * t, margin)) return t - step;
+    }
+    return dist;
+  }
+  function policeAI(ai, target, dt) {
+    const moveDist = Math.hypot(ai.x - ai.aiLastX, ai.z - ai.aiLastZ);
+    ai.aiLastX = ai.x; ai.aiLastZ = ai.z;
+    if (moveDist < 0.05) ai.aiStuckTime += dt; else ai.aiStuckTime = 0;
+    if (ai.aiReverseTime > 0) {
+      ai.aiReverseTime -= dt;
+      if (ai.aiReverseTime <= 0) ai.aiReverseSteer = -ai.aiReverseSteer;
+      return { throttle: -1, steer: ai.aiReverseSteer, handbrake: false };
+    }
+    if (ai.aiStuckTime > 0.7) {
+      ai.aiReverseTime = 0.7;
+      ai.aiReverseSteer = Math.random() < 0.5 ? -1 : 1;
+      return { throttle: -1, steer: ai.aiReverseSteer, handbrake: false };
+    }
+    const dx = target.x - ai.x, dz = target.z - ai.z;
+    const dist = Math.hypot(dx, dz);
+    const approachSpeed = Math.max(ai.speed, 25);
+    const leadTime = clamp(dist / approachSpeed, 0.05, 0.5);
+    const perpX = -Math.sin(target.angle), perpZ = Math.cos(target.angle);
+    const tx = target.x + target.vx * leadTime + perpX * ai.aiFlank;
+    const tz = target.z + target.vz * leadTime + perpZ * ai.aiFlank;
+    const directAngle = Math.atan2(tz - ai.z, tx - ai.x);
+    if (dist < 10) {
+      const da = angularDiff(directAngle, ai.angle);
+      return { throttle: 1, steer: clamp(da * 3, -1, 1), handbrake: false };
+    }
+    const probeDist = clamp(dist, 15, 55);
+    const offsets = [-1.4, -0.9, -0.5, -0.2, 0, 0.2, 0.5, 0.9, 1.4];
+    let bestAngle = directAngle, bestScore = -Infinity;
+    for (let oi = 0; oi < offsets.length; oi++) {
+      const testAngle = directAngle + offsets[oi];
+      const clearDist = pathClear(ai.x, ai.z, testAngle, probeDist, CAR_R + 1.5);
+      let score = clearDist / probeDist - Math.abs(offsets[oi]) * 0.4;
+      score -= Math.abs(angularDiff(testAngle, ai.angle)) * 0.15;
+      if (score > bestScore) { bestScore = score; bestAngle = testAngle; }
+    }
+    let sepX = 0, sepZ = 0;
+    for (let i = 0; i < cops.length; i++) {
+      const other = cops[i];
+      if (other === ai || other.type === 'block') continue;
+      const odx = ai.x - other.x, odz = ai.z - other.z;
+      const od2 = odx*odx + odz*odz;
+      if (od2 < 64 && od2 > 0.01) {
+        const od = Math.sqrt(od2);
+        sepX += (odx/od) * (8 - od) * 0.3;
+        sepZ += (odz/od) * (8 - od) * 0.3;
+      }
+    }
+    if (Math.abs(sepX) + Math.abs(sepZ) > 0.01) {
+      bestAngle = Math.atan2(Math.sin(bestAngle) + sepZ, Math.cos(bestAngle) + sepX);
+    }
+    const da = angularDiff(bestAngle, ai.angle);
+    return { throttle: dist > 15 ? 1 : 0.85, steer: clamp(da * 2.6, -1, 1), handbrake: Math.abs(da) > 1.3 && ai.speed > 45 };
+  }
+
+  // ============ POLICE ============
+  const POLICE_COLORS = { body: [0.06, 0.09, 0.22], accent: [0.35, 0.55, 1.0] };
+  const SWAT_COLORS = { body: [0.03, 0.03, 0.06], accent: [0.85, 0.1, 0.15] };
+  const TANK_COLORS = { body: [0.18, 0.20, 0.14], accent: [0.55, 0.50, 0.30] };
+
+  function spawnPoliceAhead(target, type) {
+    const a = Math.atan2(target.vz || 1, target.vx || 0) + rand(-0.8, 0.8);
+    const targetDist = rand(80, 160);
+    const lim = totalCity/2 - 15;
+    const px = clamp(target.x + Math.cos(a) * targetDist, -lim, lim);
+    const pz = clamp(target.z + Math.sin(a) * targetDist, -lim, lim);
+    let cfg;
+    if (type === 'swat') cfg = { bodyColor: SWAT_COLORS.body, accentColor: SWAT_COLORS.accent, size: [2.6, 1.4, 5.8], type: 'swat', health: 4 };
+    else if (type === 'tank') cfg = { bodyColor: TANK_COLORS.body, accentColor: TANK_COLORS.accent, size: [4.2, 1.8, 7.0], type: 'tank', health: 15 };
+    else cfg = { bodyColor: POLICE_COLORS.body, accentColor: POLICE_COLORS.accent, size: [2.2, 0.7, 4.4], type: 'cop', health: 2 };
+    cops.push(makeCar({ ...cfg, x: px, z: pz, angle: Math.PI * 2 * Math.random() }));
+  }
+  function spawnRoadBlock(target) {
+    const a = Math.atan2(target.vz || 1, target.vx || 0);
+    const dist = rand(100, 180);
+    const cx = target.x + Math.cos(a) * dist, cz = target.z + Math.sin(a) * dist;
+    const perp = a + Math.PI / 2;
+    const lim = totalCity/2 - 15;
+    for (let i = -1; i <= 1; i += 2) {
+      const px = clamp(cx + Math.cos(perp) * i * 4, -lim, lim);
+      const pz = clamp(cz + Math.sin(perp) * i * 4, -lim, lim);
+      cops.push(makeCar({ bodyColor: POLICE_COLORS.body, accentColor: POLICE_COLORS.accent, size: [2.2, 0.7, 4.4], type: 'block', x: px, z: pz, angle: perp, health: 2 }));
+    }
+  }
+  function spawnHeli(target) {
+    helis.push({ x: target.x + rand(-60, 60), z: target.z + rand(-60, 60), y: 32, angle: 0, rotorSpin: 0, vx: 0, vz: 0 });
+  }
+
+  function nearestPlayerEntity(reference) {
+    if (!players.length) return reference;
+    let best = players[0].entity, bestD2 = Infinity;
+    for (const p of players) {
+      const dx = p.entity.x - reference.x, dz = p.entity.z - reference.z;
+      const d2 = dx*dx + dz*dz;
+      if (d2 < bestD2) { bestD2 = d2; best = p.entity; }
+    }
+    return best;
+  }
+
+  function updatePolice(dt, target) {
+    if(modOptions.noPolice){cops.length=0;helis.length=0;copBullets.length=0;heat=0;return;}
+    if (!hasCommittedCrime) return;
+    let copCount = 0, swatCount = 0, tankCount = 0;
+    for (let i = 0; i < cops.length; i++) {
+      const c = cops[i];
+      if (c.type === 'cop') copCount++;
+      else if (c.type === 'swat') swatCount++;
+      else if (c.type === 'tank') tankCount++;
+    }
+    const stars = Math.ceil(heat);
+    const targets = {
+      cops: stars >= 1 ? (stars === 1 ? 3 : stars === 2 ? 5 : stars >= 4 ? 8 : 6) : 0,
+      swat: stars >= 5 ? 3 : 0,
+      tanks: stars >= 6 ? 2 : 0,
+      helis: stars >= 3 ? (stars >= 6 ? 2 : 1) : 0
+    };
+    copSpawnTimer -= dt;
+    if (copSpawnTimer <= 0) {
+      copSpawnTimer = 0.5;
+      if (copCount < targets.cops) spawnPoliceAhead(target, 'cop');
+      if (swatCount < targets.swat) spawnPoliceAhead(target, 'swat');
+      if (tankCount < targets.tanks) spawnPoliceAhead(target, 'tank');
+      while (helis.length < targets.helis) spawnHeli(target);
+    }
+    if (stars >= 2) {
+      blockTimer -= dt;
+      if (blockTimer <= 0) {
+        blockTimer = rand(5, 9) - stars * 0.5;
+        spawnRoadBlock(target);
+        if (stars >= 4) spawnRoadBlock(target);
+      }
+    }
+    for (let i = cops.length - 1; i >= 0; i--) {
+      const c = cops[i];
+      if (c.type === 'block') continue;
+      target = nearestPlayerEntity(c);
+      const input = policeAI(c, target, dt);
+      updateCarPhysics(c, input, dt);
+      collideBuildings(c, CAR_R);
+      clampToArena(c);
+      for (let j = i - 1; j >= 0; j--) {
+        const o = cops[j];
+        if (o.type === 'block') continue;
+        const dx = c.x - o.x, dz = c.z - o.z;
+        const d2 = dx*dx + dz*dz, rr = CAR_R * 2.2;
+        if (d2 < rr*rr && d2 > 0.01) {
+          const d = Math.sqrt(d2), push = (rr - d) * 0.4;
+          c.x += (dx/d)*push; c.z += (dz/d)*push;
+          o.x -= (dx/d)*push; o.z -= (dz/d)*push;
+        }
+      }
+      const dx = c.x - target.x, dz = c.z - target.z;
+      const d2 = dx*dx + dz*dz, rr = CAR_R * 2.5;
+      if (d2 < rr*rr) {
+        const d = Math.sqrt(d2) || 1, push = (rr - d) * 0.5;
+        c.x += (dx/d)*push; c.z += (dz/d)*push;
+        target.x -= (dx/d)*push; target.z -= (dz/d)*push;
+        c.vx *= 0.7; c.vz *= 0.7;
+        target.vx *= 0.85; target.vz *= 0.85;
+        for (const p of players) {
+          if (p.entity === target) { damagePlayer(p, 4 * dt); break; }
+        }
+      }
+      if (stars >= 4 && Math.random() < dt * 0.4) {
+        const dx2 = target.x - c.x, dz2 = target.z - c.z;
+        const d2b = Math.hypot(dx2, dz2);
+        if (d2b < 45) {
+          const a = Math.atan2(dz2, dx2) + (Math.random() - 0.5) * 0.3;
+          copBullets.push({ x: c.x, z: c.z, vx: Math.cos(a) * 60, vz: Math.sin(a) * 60, life: 1.2, damage: 8 });
+        }
+      }
+    }
+    for (let i = 0; i < helis.length; i++) {
+      const h = helis[i];
+      target = nearestPlayerEntity(h);
+      const dx = target.x - h.x, dz = target.z - h.z;
+      const d = Math.hypot(dx, dz) || 1;
+      h.vx = lerp(h.vx, (dx/d) * 45, dt * 0.8);
+      h.vz = lerp(h.vz, (dz/d) * 45, dt * 0.8);
+      h.x += h.vx * dt; h.z += h.vz * dt;
+      h.y = lerp(h.y, 30 + Math.sin(performance.now() * 0.001) * 3, dt * 2);
+      h.rotorSpin += dt * 20; h.angle = Math.atan2(dz, dx);
+    }
+    if (copCount > targets.cops) for (let i = cops.length - 1; i >= 0; i--) { if (cops[i].type === 'cop') { cops.splice(i, 1); copCount--; if (copCount <= targets.cops) break; } }
+    if (swatCount > targets.swat) for (let i = cops.length - 1; i >= 0; i--) { if (cops[i].type === 'swat') { cops.splice(i, 1); swatCount--; if (swatCount <= targets.swat) break; } }
+    if (tankCount > targets.tanks) for (let i = cops.length - 1; i >= 0; i--) { if (cops[i].type === 'tank') { cops.splice(i, 1); tankCount--; if (tankCount <= targets.tanks) break; } }
+    while (helis.length > targets.helis) helis.pop();
+    let seen = false;
+    for (let i = 0; i < cops.length; i++) {
+      const c = cops[i];
+      if (c.type === 'block') continue;
+      if ((c.x - target.x)**2 + (c.z - target.z)**2 < 55*55) { seen = true; break; }
+    }
+    if (!seen) for (let i = 0; i < helis.length; i++) {
+      const h = helis[i];
+      if ((h.x - target.x)**2 + (h.z - target.z)**2 < 80*80) { seen = true; break; }
+    }
+    if (seen) timeSinceSeen = 0; else timeSinceSeen += dt;
+    if (seen) heat = Math.min(6, heat + dt * 0.15);
+    else if (timeSinceSeen > 5) heat = Math.max(0, heat - dt * 0.5);
+  }
+
+  // ============ BULLETS ============
+  function updateBullets(dt) {
+    for (let i = bullets.length - 1; i >= 0; i--) {
+      const b = bullets[i];
+      b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+      b.life -= dt; b.traveled += Math.hypot(b.vx, b.vy, b.vz) * dt;
+      if (b.life <= 0 || b.traveled > b.range || b.y < 0 || b.y > 80) { bullets.splice(i, 1); continue; }
+      const shooter = players[b.ownerIndex] || players[0];
+      let hit = false;
+      for (let j = cops.length - 1; j >= 0; j--) {
+        const c = cops[j];
+        if (b.y >= 0.15 && b.y <= 2.8 && (c.x - b.x)**2 + (c.z - b.z)**2 < 16) {
+          c.health -= b.damage;
+          if (c.health <= 0) {
+            const reward = c.type === 'tank' ? 800 : c.type === 'swat' ? 400 : 150;
+            spawnParticle(c.x, 1.0, c.z, [1.0, 0.4, 0.3], { size: 35, grow: 3 });
+            cops.splice(j, 1);
+            if (shooter) addMoney(shooter, reward);
+            commitCrime(0.5);
+            showNotification('+' + reward, 'good');
+          } else {
+            spawnParticle(b.x, b.y, b.z, [1.0, 0.6, 0.3], { size: 12, grow: 1 });
+            if (shooter) addMoney(shooter, 15);
+          }
+          hit = true; break;
+        }
+      }
+      if (!hit && b.y >= 0.15 && b.y <= 2.3) for (const ped of pedestrians) {
+        if (!ped.pedestrianAlive) continue;
+        if ((ped.x - b.x)**2 + (ped.z - b.z)**2 < 1.5) {
+          killPedestrian(ped);
+          spawnParticle(ped.x, 1, ped.z, [0.6, 0.1, 0.15], { size: 30, grow: 3 });
+          if (shooter) addMoney(shooter, 50);
+          commitCrime(0.4);
+          showNotification('+$50', 'good');
+          hit = true; break;
+        }
+      }
+      if (hit) bullets.splice(i, 1);
+    }
+    for (let i = copBullets.length - 1; i >= 0; i--) {
+      const b = copBullets[i];
+      b.x += b.vx * dt; b.z += b.vz * dt; b.life -= dt;
+      if (b.life <= 0) { copBullets.splice(i, 1); continue; }
+      let hit = false;
+      for (const p of players) {
+        if (Math.abs(p.entity.x - b.x) < 3 && Math.abs(p.entity.z - b.z) < 3) {
+          damagePlayer(p, b.damage);
+          hit = true; break;
+        }
+      }
+      if (hit) copBullets.splice(i, 1);
+    }
+  }
+
+  // ============ PLAYER DAMAGE / DEATH ============
+  function damagePlayer(player, amount) {
+    if(modOptions.invincible)return;
+    player.health -= amount;
+    player.timeSinceDamage = 0;
+    if (player.health <= 0) {
+      player.health = 0;
+      handlePlayerDeath(player);
+    }
+  }
+
+  function handlePlayerDeath(player) {
+    const lost = Math.floor(player.money * 0.1);
+    player.money = Math.max(0, player.money - lost);
+    player.health = player.maxHealth;
+    player.timeSinceDamage = 99;
+    const sp = findSpawn();
+    const person = makePerson(sp.x, sp.z, 0, {});
+    player.entity = person;
+    player.onFoot = true;
+    player.camYaw = 0;
+    player.camPitch = 0;
+    player.rig.init = false;
+    heat = 0;
+    hasCommittedCrime = false;
+    escapeNotified = false;
+    timeSinceSeen = 0;
+    bustedTimer = 0;
+    cops.length = 0;
+    helis.length = 0;
+    copBullets.length = 0;
+    updateMoneyHud();
+    showNotification('WASTED  -$' + lost, 'bad');
+  }
+
+  function updateMoneyHud() {
+    const p = players[0];
+    if (!p) return;
+    saveGame();
+    document.getElementById('hud-money').textContent = '$' + p.money.toLocaleString();
+  }
+
+  function updateHealthHud() {
+    const p = players[0];
+    if (!p) return;
+    const pct = (p.health / p.maxHealth) * 100;
+    document.getElementById('hud-health-fill').style.width = pct + '%';
+  }
+
+  // ============ CAMERA ============
+  function updateCamera(rig, player, dt) {
+    const entity = player.entity;
+    let camYaw, camPitch, dist, height, lookMult;
+    if (player.onFoot) {
+      camYaw = player.camYaw;
+      camPitch = player.camPitch;
+      dist = 7; height = 4.2; lookMult = 0.4;
+    } else {
+      camYaw = entity.angle + player.lookYaw;
+      camPitch = player.lookPitch;
+      dist = CAM.distance; height = CAM.height; lookMult = 1;
+    }
+    if(player.insideBuilding){dist=6.2;height=3.4;lookMult=0.25;}
+    const actualHeight = height + camPitch * 6;
+    const fx = Math.cos(camYaw), fz = Math.sin(camYaw);
+    let desiredPos = [entity.x - fx * dist, actualHeight, entity.z - fz * dist];
+    // Shorten the boom when a wall/building would otherwise obstruct the view.
+    for (let i=1;i<=16;i++) {
+      const t=i/16, sx=lerp(entity.x,desiredPos[0],t), sz=lerp(entity.z,desiredPos[2],t);
+      if (pointInBuilding(sx,sz,0.8)) {
+        const safeT=Math.max(0.025,t-0.075);
+        desiredPos=[lerp(entity.x,desiredPos[0],safeT),actualHeight,lerp(entity.z,desiredPos[2],safeT)];
+        break;
+      }
+    }
+    const lookDist = CAM.lookAhead * lookMult;
+    const desiredLook = [entity.x + fx * lookDist, CAM.lookHeight, entity.z + fz * lookDist];
+    if (!rig.init) { rig.pos = desiredPos.slice(); rig.look = desiredLook.slice(); rig.init = true; }
+    else {
+      const kPos = 1 - Math.exp(-CAM.posSmooth * dt);
+      const kLook = 1 - Math.exp(-CAM.lookSmooth * dt);
+      for (let i = 0; i < 3; i++) {
+        rig.pos[i] = lerp(rig.pos[i], desiredPos[i], kPos);
+        rig.look[i] = lerp(rig.look[i], desiredLook[i], kLook);
+      }
+    }
+    if(pointInBuilding(rig.pos[0],rig.pos[2],0.55)){rig.pos[0]=desiredPos[0];rig.pos[2]=desiredPos[2];}
+    if (rig.pos[1] < 2.6) rig.pos[1] = 2.6;
+  }
+
+  // ============ FRUSTUM ============
+  const frustumPlanes = [new Float32Array(4), new Float32Array(4), new Float32Array(4), new Float32Array(4), new Float32Array(4), new Float32Array(4)];
+  function extractFrustum(vp) {
+    const p = frustumPlanes;
+    const set = (i, a, b, c, d) => { p[i][0]=a; p[i][1]=b; p[i][2]=c; p[i][3]=d; };
+    set(0, vp[3]+vp[0], vp[7]+vp[4], vp[11]+vp[8], vp[15]+vp[12]);
+    set(1, vp[3]-vp[0], vp[7]-vp[4], vp[11]-vp[8], vp[15]-vp[12]);
+    set(2, vp[3]+vp[1], vp[7]+vp[5], vp[11]+vp[9], vp[15]+vp[13]);
+    set(3, vp[3]-vp[1], vp[7]-vp[5], vp[11]-vp[9], vp[15]-vp[13]);
+    set(4, vp[3]+vp[2], vp[7]+vp[6], vp[11]+vp[10], vp[15]+vp[14]);
+    set(5, vp[3]-vp[2], vp[7]-vp[6], vp[11]-vp[10], vp[15]-vp[14]);
+    for (let i = 0; i < 6; i++) {
+      const pl = p[i], len = Math.hypot(pl[0], pl[1], pl[2]);
+      if (len > 0) { pl[0]/=len; pl[1]/=len; pl[2]/=len; pl[3]/=len; }
+    }
+  }
+  function aabbVisible(minX, minY, minZ, maxX, maxY, maxZ) {
+    for (let i = 0; i < 6; i++) {
+      const pl = frustumPlanes[i];
+      const px = pl[0] > 0 ? maxX : minX, py = pl[1] > 0 ? maxY : minY, pz = pl[2] > 0 ? maxZ : minZ;
+      if (pl[0]*px + pl[1]*py + pl[2]*pz + pl[3] < 0) return false;
+    }
+    return true;
+  }
+  function sphereVisible(cx, cy, cz, r) {
+    for (let i = 0; i < 6; i++) {
+      const pl = frustumPlanes[i];
+      if (pl[0]*cx + pl[1]*cy + pl[2]*cz + pl[3] < -r) return false;
+    }
+    return true;
+  }
+
+  // ============ RENDER ============
+  const lightDir = new Float32Array([-0.5, 1.0, 0.4]);
+  (function() { const l = Math.hypot(lightDir[0], lightDir[1], lightDir[2]); lightDir[0]/=l; lightDir[1]/=l; lightDir[2]/=l; })();
+  const lightColor = new Float32Array([0.55, 0.6, 0.75]);
+  const ambient = new Float32Array([0.22, 0.25, 0.38]);
+  const fogColor = new Float32Array([0.02, 0.024, 0.05]);
+
+  const _m = mat4(), _base = mat4(), _bodyMat = mat4(), _cabMat = mat4(), _headMat = mat4(), _tailMat = mat4(), _wheelMat = mat4(), _glowMat = mat4(), _lightMat = mat4();
+  const zeroEmit = new Float32Array([0, 0, 0]);
+  const carDark = new Float32Array([0.03, 0.03, 0.05]);
+  const carWheel = new Float32Array([0.02, 0.02, 0.03]);
+  const carWhite = new Float32Array([0.9, 0.9, 0.95]);
+  const carWhiteE = new Float32Array([1.8, 2.0, 2.2]);
+  const carRedE = new Float32Array([1.8, 0.15, 0.3]);
+  const carBlueE = new Float32Array([0.15, 0.4, 2.0]);
+  const tankBarrel = new Float32Array([0.1, 0.1, 0.1]);
+  const wallColor = new Float32Array([0.08, 0.10, 0.16]);
+  const wallEmissive = new Float32Array([0.05, 0.10, 0.18]);
+  const _tmpEmit = new Float32Array(3);
+
+  let currentTex = null;
+  function setSolidCommon(vp, camPos) {
+    gl.useProgram(solidProg);
+    gl.uniformMatrix4fv(solidLoc.uVP, false, vp);
+    gl.uniform3fv(solidLoc.uLightDir, lightDir);
+    gl.uniform3fv(solidLoc.uLightColor, lightColor);
+    gl.uniform3fv(solidLoc.uAmbient, ambient);
+    gl.uniform3fv(solidLoc.uCamPos, camPos);
+    gl.uniform3fv(solidLoc.uFogColor, fogColor);
+    gl.uniform1f(solidLoc.uFogDensity, graphics.fog ? 0.0028 : 0.00025);
+    gl.uniform1i(solidLoc.uTexture, 0);
+  }
+  function bindCubeAttribs() {
+    gl.bindBuffer(gl.ARRAY_BUFFER, cubePosBuf); gl.enableVertexAttribArray(solidLoc.aPos); gl.vertexAttribPointer(solidLoc.aPos, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, cubeNormBuf); gl.enableVertexAttribArray(solidLoc.aNormal); gl.vertexAttribPointer(solidLoc.aNormal, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, cubeUVBuf); gl.enableVertexAttribArray(solidLoc.aUV); gl.vertexAttribPointer(solidLoc.aUV, 2, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, cubeIdxBuf);
+  }
+
+  function drawGround(vp, camPos) {
+    setSolidCommon(vp, camPos);
+    gl.bindBuffer(gl.ARRAY_BUFFER, planePosBuf); gl.enableVertexAttribArray(solidLoc.aPos); gl.vertexAttribPointer(solidLoc.aPos, 3, gl.FLOAT, false, 32, 0);
+    gl.enableVertexAttribArray(solidLoc.aNormal); gl.vertexAttribPointer(solidLoc.aNormal, 3, gl.FLOAT, false, 32, 12);
+    gl.enableVertexAttribArray(solidLoc.aUV); gl.vertexAttribPointer(solidLoc.aUV, 2, gl.FLOAT, false, 32, 24);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, planeIdxBuf);
+    compose(_m, 0, 0, 0, 0, 0, totalCity * 1.2, 1, totalCity * 1.2);
+    gl.uniformMatrix4fv(solidLoc.uModel, false, _m);
+    gl.uniform3f(solidLoc.uBaseColor, 1.0, 1.0, 1.0);
+    gl.uniform3f(solidLoc.uEmissive, 0.03, 0.03, 0.05);
+    gl.uniform1f(solidLoc.uUseTexture, 1.0);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, cityTex); currentTex = cityTex;
+    gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
+  }
+  function drawBuildings(vp, camPos) {
+    setSolidCommon(vp, camPos); bindCubeAttribs();
+    gl.uniform3f(solidLoc.uBaseColor, 1, 1, 1);
+    gl.uniform3f(solidLoc.uEmissive, 0.0, 0.0, 0.0);
+    gl.uniform1f(solidLoc.uUseTexture, 1.0);
+    const camX = camPos[0], camZ = camPos[2];
+    const visible = [];
+    for (let i = 0; i < buildings.length; i++) {
+      const b = buildings[i];
+      if (!aabbVisible(b.minX, 0, b.minZ, b.maxX, b.h, b.maxZ)) continue;
+      const dx = b.cx - camX, dz = b.cz - camZ;
+      if (dx*dx + dz*dz > 300*300) continue;
+      visible.push(b);
+      const tex = b.tex;
+      if (currentTex !== tex) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); currentTex = tex; }
+      compose(_m, b.cx, b.h/2, b.cz, 0, 0, b.w, b.h, b.d);
+      gl.uniformMatrix4fv(solidLoc.uModel, false, _m);
+      gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
+    }
+    // Distinctive fixed landmarks: stadium roof ring, airport canopy, warehouse vents and civic tower.
+    gl.uniform1f(solidLoc.uUseTexture,0.0);
+    for(const b of visible){
+      if(b.kind==='stadium'){
+        compose(_m,b.cx,b.h+0.6,b.cz,0,0,b.w*0.88,1.2,b.d*0.88);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,0.12,0.16,0.2);gl.uniform3f(solidLoc.uEmissive,0,0,0);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+        compose(_m,b.cx,b.h+2.2,b.cz,0,0,4,3,4);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,0.25,0.3,0.34);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+      } else if(b.kind==='airport'){
+        compose(_m,b.cx,b.h+0.7,b.cz,0,0,b.w*0.9,1.4,b.d*0.8);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,0.22,0.32,0.36);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+      } else if(b.kind==='warehouse'){
+        for(let k=-1;k<=1;k++){compose(_m,b.cx+k*18,b.h+1.2,b.cz,0,0,5,2.4,5);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,0.18,0.2,0.2);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);}
+      } else if(b.kind==='cityHall'){
+        compose(_m,b.cx,b.h+8,b.cz,0,0,18,16,18);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,0.36,0.31,0.24);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+        compose(_m,b.cx,b.h+18,b.cz,0,0,4,4,4);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,0.42,0.37,0.29);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+      }
+    }
+    // Non-emissive entrance doors for every fixed building.
+    for(const b of visible){
+      compose(_m,b.cx,2.0,b.maxZ+0.12,0,0,3.2,4.0,0.24);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);
+      gl.uniform3f(solidLoc.uBaseColor,0.055,0.065,0.08);gl.uniform3f(solidLoc.uEmissive,0,0,0);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+      compose(_m,b.cx,4.25,b.maxZ+0.16,0,0,4.4,0.35,0.3);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);
+      gl.uniform3fv(solidLoc.uBaseColor,b.shopType==='health'?[0.18,0.42,0.22]:b.shopType==='cafe'?[0.48,0.28,0.12]:[0.16,0.18,0.2]);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+    }
+  }
+  function drawWalls(vp, camPos) {
+    setSolidCommon(vp, camPos); bindCubeAttribs();
+    gl.uniform1f(solidLoc.uUseTexture, 0.0);
+    const wallH = 14, t = 2, half = totalCity/2;
+    const defs = [[0,-half,totalCity,t],[0,half,totalCity,t],[-half,0,t,totalCity],[half,0,t,totalCity]];
+    for (let i = 0; i < defs.length; i++) {
+      const [x, z, w, d] = defs[i];
+      compose(_m, x, wallH/2, z, 0, 0, w, wallH, d);
+      gl.uniformMatrix4fv(solidLoc.uModel, false, _m);
+      gl.uniform3fv(solidLoc.uBaseColor, wallColor);
+      gl.uniform3fv(solidLoc.uEmissive, wallEmissive);
+      gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
+    }
+  }
+  function drawCarMesh(car, vp, camPos, flashTime) {
+    setSolidCommon(vp, camPos); bindCubeAttribs();
+    gl.uniform1f(solidLoc.uUseTexture, 0.0);
+    const sx = car.size[0], sy = car.size[1], sz = car.size[2];
+    const isPolice = car.type === 'cop' || car.type === 'block' || car.type === 'swat' || car.type === 'tank';
+    compose(_base, car.x, 0, car.z, 0, Math.PI/2 - car.angle, 1, 1, 1);
+    compose(_m, 0, sy*0.5, 0, 0, 0, sx, sy, sz);
+    mat4Mul(_bodyMat, _base, _m);
+    gl.uniformMatrix4fv(solidLoc.uModel, false, _bodyMat);
+    gl.uniform3fv(solidLoc.uBaseColor, car.bodyColor);
+    _tmpEmit[0]=car.accentColor[0]*0.2; _tmpEmit[1]=car.accentColor[1]*0.2; _tmpEmit[2]=car.accentColor[2]*0.2;
+    gl.uniform3fv(solidLoc.uEmissive, _tmpEmit);
+    gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
+    if (car.type === 'tank') {
+      compose(_m, 0, sy+0.6, 0, 0, 0, sx*0.6, 1.2, sz*0.5);
+      mat4Mul(_bodyMat, _base, _m); gl.uniformMatrix4fv(solidLoc.uModel, false, _bodyMat);
+      gl.uniform3fv(solidLoc.uBaseColor, car.bodyColor); gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
+      compose(_m, 0, sy+0.6, sz*0.5, 0, 0, 0.3, 0.3, sz*0.6);
+      mat4Mul(_bodyMat, _base, _m); gl.uniformMatrix4fv(solidLoc.uModel, false, _bodyMat);
+      gl.uniform3fv(solidLoc.uBaseColor, tankBarrel); gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
+    } else {
+      compose(_m, 0, sy+0.35, -0.3, 0, 0, sx*0.75, sy*0.85, sz*0.5);
+      mat4Mul(_cabMat, _base, _m); gl.uniformMatrix4fv(solidLoc.uModel, false, _cabMat);
+      gl.uniform3fv(solidLoc.uBaseColor, carDark); gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
+    }
+    if (isPolice && car.type !== 'tank') {
+      const flash = Math.floor(flashTime * 6) % 2;
+      const lc = flash ? carRedE : carBlueE, lc2 = flash ? carBlueE : carRedE;
+      compose(_m, -sx*0.25, sy+0.9, 0, 0, 0, 0.35, 0.15, 0.35);
+      mat4Mul(_lightMat, _base, _m); gl.uniformMatrix4fv(solidLoc.uModel, false, _lightMat);
+      gl.uniform3fv(solidLoc.uBaseColor, carWhite); gl.uniform3fv(solidLoc.uEmissive, lc);
+      gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
+      compose(_m, sx*0.25, sy+0.9, 0, 0, 0, 0.35, 0.15, 0.35);
+      mat4Mul(_lightMat, _base, _m); gl.uniformMatrix4fv(solidLoc.uModel, false, _lightMat);
+      gl.uniform3fv(solidLoc.uEmissive, lc2); gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
+    }
+    compose(_m, -sx*0.3, sy*0.6, sz*0.5, 0, 0, 0.35, 0.15, 0.1);
+    mat4Mul(_headMat, _base, _m); gl.uniformMatrix4fv(solidLoc.uModel, false, _headMat);
+    gl.uniform3fv(solidLoc.uBaseColor, carWhite); gl.uniform3fv(solidLoc.uEmissive, carWhiteE);
+    gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
+    compose(_m, sx*0.3, sy*0.6, sz*0.5, 0, 0, 0.35, 0.15, 0.1);
+    mat4Mul(_headMat, _base, _m); gl.uniformMatrix4fv(solidLoc.uModel, false, _headMat);
+    gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
+    compose(_m, -sx*0.3, sy*0.6, -sz*0.5, 0, 0, 0.4, 0.15, 0.08);
+    mat4Mul(_tailMat, _base, _m); gl.uniformMatrix4fv(solidLoc.uModel, false, _tailMat);
+    gl.uniform3fv(solidLoc.uBaseColor, carWhite); gl.uniform3fv(solidLoc.uEmissive, carRedE);
+    gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
+    compose(_m, sx*0.3, sy*0.6, -sz*0.5, 0, 0, 0.4, 0.15, 0.08);
+    mat4Mul(_tailMat, _base, _m); gl.uniformMatrix4fv(solidLoc.uModel, false, _tailMat);
+    gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
+    if (car.type !== 'tank') {
+      const wheelPos = [[sx*0.5,0.42,sz*0.35],[-sx*0.5,0.42,sz*0.35],[sx*0.5,0.42,-sz*0.35],[-sx*0.5,0.42,-sz*0.35]];
+      for (let i = 0; i < 4; i++) {
+        const [wx, wy, wz] = wheelPos[i];
+        compose(_m, wx, wy, wz, car.wheelSpin, 0, 0.32, 0.85, 0.85);
+        mat4Mul(_wheelMat, _base, _m); gl.uniformMatrix4fv(solidLoc.uModel, false, _wheelMat);
+        gl.uniform3fv(solidLoc.uBaseColor, carWheel); gl.uniform3fv(solidLoc.uEmissive, zeroEmit);
+        gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
+      }
+    }
+    compose(_m, 0, 0.06, 0, 0, 0, sx*1.4, 0.02, sz*1.2);
+    mat4Mul(_glowMat, _base, _m); gl.uniformMatrix4fv(solidLoc.uModel, false, _glowMat);
+    _tmpEmit[0]=car.accentColor[0]*0.35; _tmpEmit[1]=car.accentColor[1]*0.35; _tmpEmit[2]=car.accentColor[2]*0.35;
+    gl.uniform3fv(solidLoc.uEmissive, _tmpEmit);
+    gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
+  }
+  function drawPerson(p, vp, camPos) {
+    setSolidCommon(vp, camPos); bindCubeAttribs();
+    gl.uniform1f(solidLoc.uUseTexture, 0.0);
+    const skin = p.skinColor || [0.13, 0.18, 0.28];
+    const head = p.headColor || [0.4, 0.35, 0.3];
+    compose(_m, p.x, 0.75, p.z, 0, Math.PI/2 - p.angle, 0.5, 1.1, 0.35);
+    gl.uniformMatrix4fv(solidLoc.uModel, false, _m);
+    gl.uniform3fv(solidLoc.uBaseColor, skin);
+    gl.uniform3f(solidLoc.uEmissive, 0.05, 0.10, 0.20);
+    gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
+    compose(_m, p.x, 1.65, p.z, 0, Math.PI/2 - p.angle, 0.32, 0.32, 0.32);
+    gl.uniformMatrix4fv(solidLoc.uModel, false, _m);
+    gl.uniform3fv(solidLoc.uBaseColor, head);
+    gl.uniform3f(solidLoc.uEmissive, 0.05, 0.03, 0.02);
+    gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
+    const fx = Math.cos(p.angle), fz = Math.sin(p.angle);
+    compose(_m, p.x - fx*0.1, 0.3, p.z - fz*0.1, 0, Math.PI/2 - p.angle, 0.5, 0.6, 0.35);
+    gl.uniformMatrix4fv(solidLoc.uModel, false, _m);
+    gl.uniform3f(solidLoc.uBaseColor, 0.08, 0.12, 0.18);
+    gl.uniform3f(solidLoc.uEmissive, 0.02, 0.04, 0.08);
+    gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
+    if (p.gunArmed) {
+      const gx = p.x + fx * 0.7, gz = p.z + fz * 0.7;
+      compose(_m, gx, 1.0, gz, 0, Math.PI/2 - p.angle, 0.12, 0.12, 0.6);
+      gl.uniformMatrix4fv(solidLoc.uModel, false, _m);
+      gl.uniform3fv(solidLoc.uBaseColor, new Float32Array([0.05, 0.05, 0.05]));
+      gl.uniform3f(solidLoc.uEmissive, 0, 0, 0);
+      gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
+    }
+  }
+  function drawHeli(h, vp, camPos) {
+    setSolidCommon(vp, camPos); bindCubeAttribs();
+    gl.uniform1f(solidLoc.uUseTexture, 0.0);
+    compose(_base, h.x, h.y, h.z, 0, h.angle, 1, 1, 1);
+    compose(_m, 0, 0, 0, 0, 0, 3.5, 2.0, 5.5);
+    mat4Mul(_bodyMat, _base, _m); gl.uniformMatrix4fv(solidLoc.uModel, false, _bodyMat);
+    gl.uniform3f(solidLoc.uBaseColor, 0.06, 0.08, 0.12); gl.uniform3f(solidLoc.uEmissive, 0.03, 0.05, 0.12);
+    gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
+    compose(_m, 0, 1.5, 0, 0, h.rotorSpin, 7, 0.1, 0.5);
+    mat4Mul(_bodyMat, _base, _m); gl.uniformMatrix4fv(solidLoc.uModel, false, _bodyMat);
+    gl.uniform3f(solidLoc.uBaseColor, 0.08, 0.08, 0.1); gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
+    compose(_m, 0, 1.5, 0, 0, h.rotorSpin + Math.PI/2, 7, 0.1, 0.5);
+    mat4Mul(_bodyMat, _base, _m); gl.uniformMatrix4fv(solidLoc.uModel, false, _bodyMat);
+    gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
+  }
+  function drawBullets(vp, camPos) {
+    if (bullets.length === 0 && copBullets.length === 0) return;
+    setSolidCommon(vp, camPos); bindCubeAttribs();
+    gl.uniform1f(solidLoc.uUseTexture, 0.0);
+    gl.uniform3f(solidLoc.uBaseColor, 1, 1, 1);
+    for (let i = 0; i < bullets.length; i++) {
+      compose(_m, bullets[i].x, bullets[i].y || 1.0, bullets[i].z, 0, 0, 0.15, 0.15, 0.15);
+      gl.uniformMatrix4fv(solidLoc.uModel, false, _m);
+      gl.uniform3f(solidLoc.uEmissive, 3, 2.5, 1);
+      gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
+    }
+    for (let i = 0; i < copBullets.length; i++) {
+      compose(_m, copBullets[i].x, 1.0, copBullets[i].z, 0, 0, 0.18, 0.18, 0.18);
+      gl.uniformMatrix4fv(solidLoc.uModel, false, _m);
+      gl.uniform3f(solidLoc.uEmissive, 3, 0.5, 0.5);
+      gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
+    }
+  }
+  function drawParticles(vp, camPos) {
+    writeParticleBuffer();
+    gl.useProgram(pointProg);
+    gl.uniformMatrix4fv(pointLoc.uVP, false, vp);
+    gl.uniform3fv(pointLoc.uCamPos, camPos);
+    gl.uniform1f(pointLoc.uDPR, qualityDPR);
+    gl.bindBuffer(gl.ARRAY_BUFFER, particleBuf);
+    const stride = 8 * 4;
+    gl.enableVertexAttribArray(pointLoc.aPos); gl.vertexAttribPointer(pointLoc.aPos, 3, gl.FLOAT, false, stride, 0);
+    gl.enableVertexAttribArray(pointLoc.aSize); gl.vertexAttribPointer(pointLoc.aSize, 1, gl.FLOAT, false, stride, 12);
+    gl.enableVertexAttribArray(pointLoc.aColor); gl.vertexAttribPointer(pointLoc.aColor, 4, gl.FLOAT, false, stride, 16);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE); gl.depthMask(false);
+    gl.drawArrays(gl.POINTS, 0, particles.length);
+    gl.depthMask(true); gl.disable(gl.BLEND);
+  }
+  function drawInteriorRoom(player,vp,camPos) {
+    setSolidCommon(vp,camPos);bindCubeAttribs();gl.uniform1f(solidLoc.uUseTexture,0.0);
+    const x=player.interiorX,b=player.insideBuilding;
+    const palettes={r:[[0.34,0.28,0.22],[0.22,0.19,0.16],[0.48,0.39,0.28]],c:[[0.28,0.22,0.18],[0.16,0.14,0.13],[0.42,0.31,0.20]],o:[[0.16,0.20,0.25],[0.09,0.12,0.16],[0.28,0.34,0.4]],i:[[0.25,0.23,0.18],[0.13,0.13,0.12],[0.34,0.30,0.22]],p:[[0.22,0.25,0.26],[0.12,0.14,0.15],[0.36,0.38,0.36]],healthShop:[[0.20,0.30,0.22],[0.10,0.16,0.12],[0.34,0.45,0.34]],cafe:[[0.28,0.22,0.17],[0.12,0.10,0.09],[0.43,0.30,0.18]],stadium:[[0.20,0.24,0.29],[0.10,0.13,0.18],[0.32,0.36,0.42]],airport:[[0.18,0.26,0.3],[0.09,0.14,0.18],[0.34,0.4,0.44]],warehouse:[[0.25,0.23,0.19],[0.12,0.12,0.1],[0.34,0.3,0.24]],cityHall:[[0.3,0.27,0.22],[0.16,0.14,0.12],[0.4,0.36,0.3]]};
+    const c=palettes[b.kind]||palettes.r;
+    const box=(cx,cy,cz,w,h,d,color)=>{compose(_m,cx,cy,cz,0,0,w,h,d);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3fv(solidLoc.uBaseColor,color);gl.uniform3f(solidLoc.uEmissive,0,0,0);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);};
+    box(x,-0.35,0,26,0.7,22,c[0]);box(x,2.5,-11,26,5,0.5,c[1]);
+    box(x-13,2.5,0,0.5,5,22,c[1]);box(x+13,2.5,0,0.5,5,22,c[1]);
+    box(x-7.25,2.5,11,11.5,5,0.5,c[1]);box(x+7.25,2.5,11,11.5,5,0.5,c[1]);box(x,4.45,11,3,1.1,0.5,c[1]);
+    if(b.shopType==='gun'){box(x,0.75,-4,9,1.5,1.5,[0.22,0.23,0.25]);box(x,2.1,-5.1,7,0.18,0.45,[0.62,0.58,0.48]);box(x-8,1.1,-8,1.2,2.2,4,[0.28,0.29,0.31]);box(x+8,1.1,-8,1.2,2.2,4,[0.28,0.29,0.31]);box(x-8,2.35,-8,0.22,0.12,3.5,[0.7,0.68,0.58]);box(x+8,2.35,-8,0.22,0.12,3.5,[0.7,0.68,0.58]);box(x-8,1.45,-8,0.7,0.22,1.6,[0.34,0.36,0.39]);box(x+8,1.45,-8,0.7,0.22,1.6,[0.34,0.36,0.39]);}
+    else if(b.shopType){box(x,0.75,-4,9,1.5,1.5,c[2]);box(x-8,1.5,-8,1,3,3,c[1]);box(x+8,1.5,-8,1,3,3,c[1]);box(x,2.1,-5.1,7,0.18,0.45,[0.55,0.52,0.42]);box(x,1.9,-5,5,0.28,0.22,b.shopType==='health'?[0.25,0.8,0.35]:[0.9,0.52,0.18]);}
+    else if(b.kind==='r'){box(x-6,0.55,-5,5,1.1,3,[0.26,0.18,0.14]);box(x+5,0.45,4,4,0.9,2.5,[0.32,0.24,0.18]);}
+    else if(b.kind==='o'){box(x,0.65,-4,10,1.3,2,[0.22,0.27,0.32]);for(let k=-1;k<=1;k++)box(x+k*4,1.4,-8,0.18,2.8,0.18,[0.35,0.38,0.4]);}
+    else if(b.kind==='i'){box(x-5,0.7,-5,5,1.4,3,[0.30,0.28,0.22]);box(x+5,1,-7,3,2,3,[0.22,0.24,0.23]);}
+    else{box(x,0.65,-4,8,1.3,2,[0.30,0.32,0.31]);box(x-8,1.3,-8,1,2.6,2,[0.28,0.30,0.31]);}
+    if(b.shopType==='gun') drawPerson({x:x,z:-8,angle:Math.PI/2,skinColor:[0.20,0.28,0.34],headColor:[0.58,0.45,0.34],gunArmed:false},vp,camPos);
+    if(player.onFoot&&sphereVisible(player.entity.x,1,player.entity.z,3))drawPerson(player.entity,vp,camPos);
+  }
+  function drawWorld(vp,camPos,flashTime,viewer) {
+    extractFrustum(vp);
+    if(viewer&&viewer.insideBuilding){drawInteriorRoom(viewer,vp,camPos);return;}
+    drawGround(vp,camPos);drawBuildings(vp,camPos);drawWalls(vp,camPos);
+    for(let i=0;i<freeCars.length;i++){const c=freeCars[i];if(sphereVisible(c.x,1,c.z,4))drawCarMesh(c,vp,camPos,flashTime);}
+    for(let i=0;i<cops.length;i++){const c=cops[i];if(sphereVisible(c.x,1,c.z,4))drawCarMesh(c,vp,camPos,flashTime);}
+    for(const ped of pedestrians)if(ped.pedestrianAlive&&sphereVisible(ped.x,1,ped.z,3))drawPerson(ped,vp,camPos);
+    for(const p of players){if(p.insideBuilding)continue;if(p.onFoot){if(sphereVisible(p.entity.x,1,p.entity.z,3))drawPerson(p.entity,vp,camPos);}else if(sphereVisible(p.entity.x,1,p.entity.z,4))drawCarMesh(p.entity,vp,camPos,flashTime);}
+    for(let i=0;i<helis.length;i++){const h=helis[i];if(sphereVisible(h.x,h.y,h.z,6))drawHeli(h,vp,camPos);}
+    drawBullets(vp,camPos);drawParticles(vp,camPos);
+  }
+  // ============ HUD / UI ============
+  const hud = document.getElementById('hud');
+  const hudTimer = document.getElementById('hud-timer');
+  const hudStatus = document.getElementById('hud-status');
+  const hudStars = document.getElementById('hud-stars');
+  const hudWeapon = document.getElementById('hud-weapon');
+  const splitLine = document.getElementById('split-line');
+  const p1Tag = document.getElementById('p1-tag');
+  const p2Tag = document.getElementById('p2-tag');
+  const minimap = document.getElementById('minimap');
+  const mmCtx = minimap.getContext('2d');
+  const flash = document.getElementById('flash');
+  const crosshair = document.getElementById('crosshair');
+  const hintPanel = document.getElementById('hint-panel');
+  const mouseHint = document.getElementById('mouse-hint');
+  const shopHint = document.getElementById('shop-hint');
+
+  function updateHudDynamic() {
+    if (players.length === 0) return;
+    const p = players[0];
+    updateHealthHud();
+    document.getElementById('hud-money').textContent = '$' + p.money.toLocaleString();
+    if (p.onFoot) {
+      const owned = [];
+      if (p.weapons.pistol) owned.push(p.currentWeapon === 'pistol' ? '[1]' : '1');
+      if (p.weapons.shotgun) owned.push(p.currentWeapon === 'shotgun' ? '[2]' : '2');
+      if (p.weapons.smg) owned.push(p.currentWeapon === 'smg' ? '[3]' : '3');
+      hudWeapon.textContent = WEAPONS[p.currentWeapon].name + '  ' + owned.join(' ') + '  ·  ' + p.ammo[p.currentWeapon] + ' AMMO';
+    } else {
+      hudWeapon.textContent = 'IN VEHICLE';
+    }
+    const stars = Math.ceil(heat);
+    let s = '';
+    for (let i = 0; i < 6; i++) s += i < stars ? '★' : '<span class="dim">★</span>';
+    hudStars.innerHTML = s;
+    if (!hasCommittedCrime) {
+      hudStatus.textContent = 'COMMIT A CRIME TO ATTRACT POLICE';
+      hudStatus.style.color = '#5f88a8';
+    } else if (timeSinceSeen > 5 && heat > 0) {
+      hudStatus.textContent = 'ESCAPING · ' + Math.max(0, heat).toFixed(1);
+      hudStatus.style.color = '#8ff4ff';
+    } else if (bustedTimer > 0.5) {
+      hudStatus.textContent = 'BUSTED IN ' + (2.2 - bustedTimer).toFixed(1);
+      hudStatus.style.color = '#ff3b5c';
+    } else if (heat > 0) {
+      hudStatus.textContent = 'COPS ACTIVE';
+      hudStatus.style.color = '#ffd166';
+    } else {
+      hudStatus.textContent = '';
+    }
+    hudTimer.textContent = Math.round(elapsed) + 's';
+    const onFootArmed = players.some(p => p.onFoot && p.entity.gunArmed);
+    crosshair.classList.toggle('show', onFootArmed);
+    mouseHint.style.display = (running && players.length === 1 && !mouseLocked) ? 'block' : 'none';
+    if(p.insideBuilding){shopHint.classList.add('show');shopHint.innerHTML=p.insideBuilding.shopType==='gun'?'<b>GUN STORE</b><br>SHOTGUN $350 · SMG $500<br>WALK TO THE COUNTER · PRESS E TO BROWSE<br>PRESS E AT THE DOOR TO EXIT':p.insideBuilding.shopType?'<b>SHOP INTERIOR</b><br>WALK TO THE COUNTER · PRESS E TO BUY<br>PRESS E AT THE DOOR TO EXIT':'<b>BUILDING INTERIOR</b><br>PRESS E AT THE DOOR TO EXIT';}
+    else {let nearDoor=null,doorDist=4.2;if(p.onFoot)for(const b of buildings){const d=Math.hypot(p.entity.x-b.cx,p.entity.z-(b.maxZ+2));if(d<doorDist){doorDist=d;nearDoor=b;}}
+      if(nearDoor){shopHint.classList.add('show');shopHint.innerHTML='<b>'+(nearDoor.shopType==='health'?'HEALTH CLINIC':nearDoor.shopType==='cafe'?'CAFE':nearDoor.shopType==='gun'?'GUN STORE':'BUILDING')+'</b><br>PRESS E TO ENTER';}else shopHint.classList.remove('show');}
+  }
+
+  function drawMinimap() {
+    if (!minimap.classList.contains('show')) return;
+    const size = minimap.width, scale = size / (totalCity + 60);
+    const cx = size / 2, cy = size / 2;
+    mmCtx.clearRect(0, 0, size, size);
+    mmCtx.fillStyle = 'rgba(5,8,20,0.85)'; mmCtx.fillRect(0, 0, size, size);
+    mmCtx.strokeStyle = 'rgba(56,232,255,0.3)'; mmCtx.lineWidth = 1; mmCtx.strokeRect(2, 2, size - 4, size - 4);
+    mmCtx.fillStyle = 'rgba(56,232,255,0.22)';
+    for (let i = 0; i < buildings.length; i++) {
+      const b = buildings[i];
+      mmCtx.fillRect(cx + b.minX*scale, cy + b.minZ*scale, (b.maxX-b.minX)*scale, (b.maxZ-b.minZ)*scale);
+    }
+    for (const shop of shops) {
+      mmCtx.fillStyle = shop.type === 'health' ? '#7dff8f' : shop.type === 'gun' ? '#ffcf70' : '#ffa62b';
+      mmCtx.beginPath(); mmCtx.arc(cx + shop.x*scale, cy + shop.z*scale, 4, 0, TAU); mmCtx.fill();
+    }
+    mmCtx.fillStyle = 'rgba(200,200,220,0.4)';
+    for (const ped of pedestrians) {
+      if (!ped.pedestrianAlive) continue;
+      mmCtx.fillRect(cx + ped.x*scale - 1, cy + ped.z*scale - 1, 2, 2);
+    }
+    mmCtx.fillStyle = '#ff3b5c';
+    for (let i = 0; i < cops.length; i++) { const c = cops[i]; mmCtx.beginPath(); mmCtx.arc(cx + c.x*scale, cy + c.z*scale, 2, 0, TAU); mmCtx.fill(); }
+    mmCtx.fillStyle = '#ffd166';
+    for (let i = 0; i < helis.length; i++) { const h = helis[i]; mmCtx.beginPath(); mmCtx.arc(cx + h.x*scale, cy + h.z*scale, 3, 0, TAU); mmCtx.fill(); }
+    for (let i = 0; i < players.length; i++) {
+      const p = players[i].entity;
+      const mapPos = players[i].outsidePosition || p;
+      mmCtx.fillStyle = i === 0 ? '#38e8ff' : '#ff3ea5';
+      mmCtx.beginPath(); mmCtx.arc(cx + mapPos.x*scale, cy + mapPos.z*scale, 3.5, 0, TAU); mmCtx.fill();
+      mmCtx.strokeStyle = '#fff'; mmCtx.lineWidth = 0.8; mmCtx.stroke();
+    }
+  }
+
+  // ============ GAME FLOW ============
+  function startGame() {
+    initAudio();playSfx('ui');
+    appState = 'playing';
+    document.getElementById('main-menu').classList.remove('show');
+    clearWorld();
+    for (let i = 0; i < particles.length; i++) { particles[i].life = 0; particles[i].y = -1000; particles[i].a = 0; }
+    const sp1 = findSpawn();
+    players.push(makePlayer(sp1.x, sp1.z));
+    if (splitScreen) { const sp2 = findSpawn(); players.push(makePlayer(sp2.x, sp2.z)); }
+    for (let i = 0; i < 8; i++) {
+      const sp = findSpawn();
+      freeCars.push(makeCar({
+        type: 'parked',
+        bodyColor: [0.15 + Math.random()*0.2, 0.1 + Math.random()*0.15, 0.2 + Math.random()*0.2],
+        accentColor: [0.4, 0.6, 0.9],
+        x: sp.x, z: sp.z, angle: Math.random() * TAU
+      }));
+    }
+    spawnPedestrians(30);
+    running = true; gameOver = false; elapsed = 0;
+    hud.classList.add('show');
+    splitLine.style.display = splitScreen ? 'block' : 'none';
+    p1Tag.style.display = splitScreen ? 'block' : 'none';
+    p2Tag.style.display = splitScreen ? 'block' : 'none';
+    minimap.classList.toggle('show', !splitScreen);
+    hintPanel.style.display = 'block';
+    p1Tag.textContent = 'P1'; p2Tag.textContent = 'P2';
+    saveGame();
+    updateHudDynamic();
+  }
+
+  // ============ LOADING ============
+  const loadingStages = [
+    { msg: 'Booting engine...', t: 250 },
+    { msg: 'Compiling shaders...', t: 400 },
+    { msg: 'Loading handcrafted city map...', t: 450 },
+    { msg: 'Baking textures...', t: 350 },
+    { msg: 'Populating world...', t: 300 },
+    { msg: 'Starting up...', t: 250 }
+  ];
+
+  async function runLoading() {
+    const fill = document.getElementById('loading-fill');
+    const msg = document.getElementById('loading-msg');
+    for (let i = 0; i < loadingStages.length; i++) {
+      const stage = loadingStages[i];
+      msg.textContent = stage.msg;
+      const start = performance.now();
+      while (performance.now() - start < stage.t) {
+        const p = (i + (performance.now() - start) / stage.t) / loadingStages.length;
+        fill.style.width = (p * 100) + '%';
+        await new Promise(r => requestAnimationFrame(r));
+      }
+    }
+    fill.style.width = '100%';
+    msg.textContent = 'Ready!';
+    await new Promise(r => setTimeout(r, 300));
+    document.getElementById('loading').classList.remove('show');
+    document.getElementById('main-menu').classList.add('show');
+    appState = 'menu';
+  }
+
+  document.querySelectorAll('[data-action="play"]').forEach(b => b.addEventListener('click', () => { initAudio();playSfx('ui');buildCity(); startGame(); }));
+  document.getElementById('gun-store-close').addEventListener('click', closeGunStore);
+  document.querySelectorAll('[data-gun-action]').forEach(b => b.addEventListener('click', () => buyGunStoreAction(b.dataset.gunAction)));
+  document.querySelectorAll('[data-action="settings"]').forEach(b => b.addEventListener('click', () => {
+    appState = 'settings';
+    document.getElementById('main-menu').classList.remove('show');
+    document.getElementById('settings-menu').classList.add('show');
+  }));
+  document.querySelectorAll('[data-action="back"]').forEach(b => b.addEventListener('click', () => {
+    appState = 'menu';
+    document.getElementById('settings-menu').classList.remove('show');
+    document.getElementById('main-menu').classList.add('show');
+  }));
+  document.getElementById('toggle-split').addEventListener('click', function () {
+    splitScreen = !splitScreen;
+    this.textContent = splitScreen ? 'ON' : 'OFF';
+  });
+  // The legacy toggle-quality button was replaced by the graphics preset and render-scale controls.
+  document.getElementById('graphics-preset').addEventListener('change',e=>applyGraphicsPreset(e.target.value));
+  document.getElementById('graphics-scale').addEventListener('input',e=>{
+    graphics.scale=Number(e.target.value);graphics.preset='custom';qualityDPR=graphics.scale;qualityMode='manual';resizeCanvas();saveGraphics();syncGraphicsUI();
+  });
+  for(const [id,key] of [['graphics-bloom','bloom'],['graphics-grain','grain'],['graphics-chroma','chroma'],['graphics-fog','fog']]){
+    document.getElementById(id).addEventListener('click',()=>{graphics[key]=!graphics[key];graphics.preset='custom';saveGraphics();syncGraphicsUI();});
+  }
+  document.getElementById('modmenu-key').addEventListener('keydown',e=>{
+    if(e.key!=='Enter')return;
+    if(e.target.value===MOD_ACCESS_KEY){
+      document.getElementById('mod-menu').classList.add('show');e.target.value='';
+      document.getElementById('settings-menu').classList.remove('show');
+      appState='modmenu';
+    }else{e.target.value='';e.target.placeholder='INVALID ACCESS KEY';}
+  });
+  document.querySelectorAll('[data-mod]').forEach(b=>b.addEventListener('click',()=>toggleMod(b.dataset.mod)));
+  document.getElementById('audio-enabled').addEventListener('click',()=>{audioEnabled=!audioEnabled;initAudio();saveAudio();syncAudioUI();playSfx('ui');});
+  document.getElementById('audio-volume').addEventListener('input',e=>{audioVolume=clamp(Number(e.target.value)/100,0,1);initAudio();saveAudio();syncAudioUI();});
+  document.querySelectorAll('[data-mod-action]').forEach(b=>b.addEventListener('click',()=>runModAction(b.dataset.modAction)));
+  document.querySelectorAll('[data-teleport]').forEach(b=>b.addEventListener('click',()=>teleportToLocation(b.dataset.teleport)));
+  document.getElementById('mod-wanted').addEventListener('input',e=>{document.getElementById('mod-wanted-value').textContent=e.target.value;setWantedLevel(Number(e.target.value));});
+  document.querySelectorAll('[data-mod]').forEach(b=>b.addEventListener('click',()=>toggleMod(b.dataset.mod)));
+  document.getElementById('mod-close').addEventListener('click',()=>{
+    document.getElementById('mod-menu').classList.remove('show');
+    if(appState==='modmenu'){appState='settings';document.getElementById('settings-menu').classList.add('show');}
+  });
+  syncGraphicsUI();syncAudioUI();
+  document.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>playSfx('ui')));
+
+  // ============ MAIN LOOP ============
+  let lastTime = 0;
+  function loop(ts) {
+    requestAnimationFrame(loop);
+    if (!lastTime) lastTime = ts;
+    let dt = (ts - lastTime) / 1000;
+    lastTime = ts;
+    if (dt > 0.05) dt = 0.05;
+    if (dt < 0) dt = 0;
+    if (modOptions.slowMotion) dt *= 0.35;
+    if (document.hidden) return;
+
+    recordFPS(dt);
+    const flashTime = ts * 0.001;
+
+    if (appState === 'playing' && running) {
+      elapsed += dt;
+      const target = players[0].insideBuilding && players[0].outsidePosition ? players[0].outsidePosition : players[0].entity;
+      for (let pi = 0; pi < players.length; pi++) {
+        const p = players[pi];
+        const input = pi === 0 ? getInputP1() : getInputP2();
+        const lookSpeed = 2.0;
+        if (pi === 0) {
+          if (keys['KeyY']) applyLook(p, 0, lookSpeed * dt);
+          if (keys['KeyH']) applyLook(p, 0, -lookSpeed * dt);
+          if (keys['KeyG']) applyLook(p, -lookSpeed * dt, 0);
+          if (keys['KeyJ']) applyLook(p, lookSpeed * dt, 0);
+        } else {
+          if (keys['KeyO']) applyLook(p, 0, lookSpeed * dt);
+          if (keys['KeyL']) applyLook(p, 0, -lookSpeed * dt);
+          if (keys['KeyK']) applyLook(p, -lookSpeed * dt, 0);
+          if (keys['Semicolon']) applyLook(p, lookSpeed * dt, 0);
+        }
+        const gp = pollGamepad(p.gamepadIndex);
+        if (gp) {
+          if (Math.abs(gp.rx) > 0.15) applyLook(p, -gp.rx * lookSpeed * 1.5 * dt, 0);
+          if (Math.abs(gp.ry) > 0.15) applyLook(p, 0, -gp.ry * lookSpeed * 1.5 * dt);
+        }
+        if (p.onFoot) updateWalkPhysics(p.entity, input, p.camYaw, dt);
+        else updateCarPhysics(p.entity, input, dt);
+        if(!p.insideBuilding){collideBuildings(p.entity);clampToArena(p.entity);}
+        else{p.entity.x=clamp(p.entity.x,p.interiorX-11.2,p.interiorX+11.2);p.entity.z=clamp(p.entity.z,-9.8,9.4);}
+        if (p.onFoot && p.entity.gunArmed && keys['Space']) tryShoot(p);
+        updateCamera(p.rig, p, dt);
+        p.timeSinceDamage += dt;
+        if (p.timeSinceDamage > 5 && p.health < p.maxHealth) {
+          p.health = Math.min(p.maxHealth, p.health + 5 * dt);
+        }
+      }
+      checkGamepadActions();
+      updatePolice(dt, target);
+      updateBullets(dt);
+      updatePedestrians(dt);
+      let bustedPlayer = null;
+      for (const c of cops) {
+        if (c.type === 'block') continue;
+        for (const p of players) {
+          const dx = c.x - p.entity.x, dz = c.z - p.entity.z;
+          if (dx*dx + dz*dz < (CAR_R * 3)**2) { bustedPlayer = p; break; }
+        }
+        if (bustedPlayer) break;
+      }
+      if (bustedPlayer && bustedPlayer.entity.speed < 8) bustedTimer += dt;
+      else bustedTimer = Math.max(0, bustedTimer - dt * 2);
+      if (bustedTimer > 2 && bustedPlayer) {
+        const lost = Math.floor(bustedPlayer.money * 0.15);
+        bustedPlayer.money = Math.max(0, bustedPlayer.money - lost);
+        saveGame();
+        showNotification('BUSTED  -$' + lost, 'bad');
+        heat = 0; hasCommittedCrime = false; escapeNotified = false;
+        timeSinceSeen = 0; bustedTimer = 0;
+        cops.length = 0; helis.length = 0; copBullets.length = 0;
+        updateMoneyHud();
+      }
+      if (hasCommittedCrime && heat <= 0.01 && timeSinceSeen > 8 && !escapeNotified) {
+        escapeNotified = true;
+        showNotification('YOU ESCAPED', 'good');
+        for (const p of players) addMoney(p, 200);
+      }
+      updateParticles(dt);
+      updateHudDynamic();
+      updateEngineAudio();
+      drawMinimap();
+    } else {
+      updateParticles(dt);
+    }
+    renderFrame(flashTime);
+  }
+
+  function renderFrame(flashTime) {
+    currentTex = null;
+    gl.bindFramebuffer(gl.FRAMEBUFFER,postReady?postFramebuffer:null);
+    gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.clearColor(fogColor[0], fogColor[1], fogColor[2], 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (appState === 'playing' && players.length === 2) {
+      gl.enable(gl.SCISSOR_TEST);
+      const halfW = Math.floor(canvas.width / 2), fullH = canvas.height;
+      gl.viewport(0, 0, halfW, fullH); gl.scissor(0, 0, halfW, fullH);
+      drawWorld(buildVP(players[0].rig, halfW / fullH), players[0].rig.pos, flashTime, players[0]);
+      gl.viewport(halfW, 0, halfW, fullH); gl.scissor(halfW, 0, halfW, fullH);
+      drawWorld(buildVP(players[1].rig, halfW / fullH), players[1].rig.pos, flashTime, players[1]);
+      gl.disable(gl.SCISSOR_TEST);
+    } else if (appState === 'playing' && players.length === 1) {
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      drawWorld(buildVP(players[0].rig, canvas.width / canvas.height), players[0].rig.pos, flashTime, players[0]);
+    } else {
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      const t = performance.now() * 0.00015;
+      const camPos = [Math.cos(t) * 130, 70, Math.sin(t) * 130];
+      const view = mat4LookAt(mat4(), camPos, [0, 0, 0], [0, 1, 0]);
+      const proj = mat4Perspective(mat4(), 70 * Math.PI / 180, canvas.width / canvas.height, 0.1, 700);
+      const vp = mat4Mul(mat4(), proj, view);
+      drawWorld(vp, camPos, flashTime);
+    }
+    if(postReady)drawPostProcess(flashTime);
+    else gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  }
+
+  const _vp = mat4();
+  function buildVP(rig, aspect) {
+    const view = mat4LookAt(mat4(), rig.pos, rig.look, [0, 1, 0]);
+    const proj = mat4Perspective(mat4(), 72 * Math.PI / 180, aspect, 0.1, 700);
+    mat4Mul(_vp, proj, view);
+    return _vp;
+  }
+
+  window.addEventListener('resize', resizeCanvas);
+  qualityDPR=clamp(Number(graphics.scale)||1,.65,2);
+  qualityMode='manual';
+  resizeCanvas();
+  syncGraphicsUI();
+  buildCity();
+  runLoading();
+  requestAnimationFrame(loop);
+
+})();
+</script>
+</body>
+</html>
+ + cost,'good');
+  }
+  function purchaseShop(player,shopType) {
+    if(shopType==='health') {
+      if(player.health>=player.maxHealth){showNotification('FULL HEALTH','good');return;}
+      if(player.money<100){showNotification('NEED $100','bad');return;}
+      player.money-=100;player.health=player.maxHealth;
+      spawnParticle(player.entity.x,1,player.entity.z,[0.3,1,0.4],{size:50,grow:4});
+      showNotification('HEALED -$100','good');updateMoneyHud();saveGame();return;
+    }
+    if(shopType==='gun') {
+      if(!player.weapons.shotgun) {
+        if(player.money<350){showNotification('SHOTGUN COSTS $350','bad');return;}
+        player.money-=350;player.weapons.shotgun=true;player.currentWeapon='shotgun';
+        showNotification('SHOTGUN PURCHASED -$350','good');
+      } else if(!player.weapons.smg) {
+        if(player.money<500){showNotification('SMG COSTS $500','bad');return;}
+        player.money-=500;player.weapons.smg=true;player.currentWeapon='smg';
+        showNotification('SMG PURCHASED -$500','good');
+      } else { showNotification('ARSENAL ALREADY OWNED','good'); return; }
+      updateMoneyHud();saveGame();return;
+    }
+    if(player.health>=player.maxHealth){showNotification('ALREADY RESTED','good');return;}
+    if(player.money<50){showNotification('NEED $50','bad');return;}
+    player.money-=50;player.health=Math.min(player.maxHealth,player.health+25);
+    showNotification('CAFE SNACK -$50','good');updateMoneyHud();saveGame();
+  }
+  function enterBuilding(player,b) {
+    const index=Math.max(0,players.indexOf(player));
+    player.outsidePosition={x:player.entity.x,z:player.entity.z,angle:player.entity.angle||0,camYaw:player.camYaw};
+    player.insideBuilding=b; player.interiorX=totalCity*1.6+index*70;
+    player.entity.x=player.interiorX;player.entity.z=0;player.entity.vx=0;player.entity.vz=0;player.entity.speed=0;
+    player.camYaw=-Math.PI/2;player.camPitch=0;player.rig.init=false;
+    showNotification(b.shopType?(b.shopType==='health'?'ENTERED CLINIC':b.shopType==='cafe'?'ENTERED CAFE':'ENTERED GUN STORE'):'ENTERED BUILDING','good');
+  }
+  function exitBuilding(player) {
+    const b=player.insideBuilding;if(!b||!player.outsidePosition)return;
+    player.entity.x=b.cx;player.entity.z=b.maxZ+3.2;player.entity.vx=0;player.entity.vz=0;player.entity.speed=0;
+    player.camYaw=player.outsidePosition.camYaw;player.entity.angle=player.outsidePosition.angle;
+    player.insideBuilding=null;player.outsidePosition=null;player.rig.init=false;
+    showNotification('EXITED BUILDING','good');
+  }
+  function tryInteract(player) {
+    if(player.onFoot&&player.insideBuilding) {
+      if(document.getElementById('gun-store-panel').classList.contains('show')) return;
+      const b=player.insideBuilding,e=player.entity;
+      if(b.shopType&&Math.hypot(e.x-player.interiorX,e.z+4)<5.5){playSfx('door');if(b.shopType==='gun')openGunStore(player);else purchaseShop(player,b.shopType);return;}
+      if(e.z>7.2&&Math.abs(e.x-player.interiorX)<5){playSfx('door');exitBuilding(player);return;}
+      showNotification(b.shopType?'GO TO THE COUNTER OR EXIT':'GO TO THE EXIT','bad');return;
+    }
+    tryEnterExit(player);
+  }
+  function tryEnterExit(player) {
+    if(player.onFoot) {
+      const px=player.entity.x,pz=player.entity.z;let nearest=null,nearestD=4.2;
+      for(const b of buildings){const d=Math.hypot(px-b.cx,pz-(b.maxZ+2));if(d<nearestD){nearestD=d;nearest=b;}}
+      if(nearest){playSfx('door');enterBuilding(player,nearest);return;}
+      let best=null,bestD=25;
+      for(const c of freeCars){const d=(c.x-px)**2+(c.z-pz)**2;if(d<bestD){bestD=d;best=c;}}
+      for(const c of cops){if(c.type==='block')continue;const d=(c.x-px)**2+(c.z-pz)**2;if(d<bestD){bestD=d;best=c;}}
+      if(best){
+        if(cops.indexOf(best)>=0){playSfx('pickup');cops.splice(cops.indexOf(best),1);commitCrime(0.6);addMoney(player,100);showNotification('CARJACKED +$100','good');best.type='player';
           best.bodyColor=player===players[0]?[0.043,0.133,0.2]:[0.15,0.04,0.10];best.accentColor=player===players[0]?[0.22,0.91,1.0]:[1.0,0.24,0.65];
         } else {freeCars.splice(freeCars.indexOf(best),1);best.type='player';}
         best.angle=player.camYaw;player.entity=best;player.onFoot=false;player.lookYaw=0;player.lookPitch=0;player.rig.init=false;
