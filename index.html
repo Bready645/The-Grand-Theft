@@ -1336,7 +1336,7 @@
         for(const other of pedestrians){if(other===ped||!other.pedestrianAlive)continue;const sx=ped.x-other.x,sz=ped.z-other.z,sd=Math.hypot(sx,sz);if(sd>0.01&&sd<2.2){dx+=sx/sd*0.7;dz+=sz/sd*0.7;}}
       }
       const len=Math.hypot(dx,dz)||1;ped.vx=lerp(ped.vx,dx/len*speed,Math.min(1,dt*4.5));ped.vz=lerp(ped.vz,dz/len*speed,Math.min(1,dt*4.5));
-      ped.x+=ped.vx*dt;ped.z+=ped.vz*dt;collideBuildings(ped,PERSON_R);clampToArena(ped);
+      ped.x+=ped.vx*dt;ped.z+=ped.vz*dt;collideBuildings(ped,PERSON_R);collideRoadblocks(ped,PERSON_R);clampToArena(ped);
       if(Math.hypot(ped.vx,ped.vz)>0.2)ped.angle=Math.atan2(ped.vz,ped.vx);
       for(const player of players){const entity=player.entity,d=Math.hypot(ped.x-entity.x,ped.z-entity.z);if(entity.type==='player'&&d<CAR_R+PERSON_R+0.5&&entity.speed>15){killPedestrian(ped);commitCrime(0.4);break;}}
     }
@@ -1723,9 +1723,9 @@
       dist = CAM.distance; height = CAM.height; lookMult = 1;
     }
     if(player.insideBuilding){dist=6.2;height=3.4;lookMult=0.25;}
-    const actualHeight = height + camPitch * 6;
-    const fx = Math.cos(camYaw), fz = Math.sin(camYaw);
-    let desiredPos = [entity.x - fx * dist, actualHeight, entity.z - fz * dist];
+    const actualHeight=height+camPitch*6,groundY=player.insideBuilding?0:terrainHeight(entity.x,entity.z);
+    const fx=Math.cos(camYaw),fz=Math.sin(camYaw);
+    let desiredPos=[entity.x-fx*dist,groundY+actualHeight,entity.z-fz*dist];
     // Shorten the boom when a wall/building would otherwise obstruct the view.
     for (let i=1;i<=16;i++) {
       const t=i/16, sx=lerp(entity.x,desiredPos[0],t), sz=lerp(entity.z,desiredPos[2],t);
@@ -1736,7 +1736,7 @@
       }
     }
     const lookDist = CAM.lookAhead * lookMult;
-    const desiredLook = [entity.x + fx * lookDist, CAM.lookHeight, entity.z + fz * lookDist];
+    const desiredLook=[entity.x+fx*lookDist,groundY+CAM.lookHeight,entity.z+fz*lookDist];
     if (!rig.init) { rig.pos = desiredPos.slice(); rig.look = desiredLook.slice(); rig.init = true; }
     else {
       const kPos = 1 - Math.exp(-CAM.posSmooth * dt);
