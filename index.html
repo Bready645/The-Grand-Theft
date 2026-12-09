@@ -575,6 +575,7 @@
         next[i] = {
           money: Math.max(0, Math.floor(Number(p.money) || 0)),
           weapons: { pistol: true, shotgun: !!p.weapons.shotgun, smg: !!p.weapons.smg },
+          ammo: { pistol: p.ammo.pistol, shotgun: p.ammo.shotgun, smg: p.ammo.smg },
           currentWeapon: p.currentWeapon
         };
       }
@@ -602,6 +603,7 @@
       health: 100, maxHealth: 100,
       money: 500,
       weapons: { pistol: true, shotgun: false, smg: false },
+      ammo: { pistol: 120, shotgun: 0, smg: 0 },
       currentWeapon: 'pistol',
       timeSinceDamage: 99,
       respawnX: spawnX, respawnZ: spawnZ,
@@ -613,6 +615,9 @@
       player.weapons.shotgun = !!saved.weapons.shotgun;
       player.weapons.smg = !!saved.weapons.smg;
       if (saved.currentWeapon && player.weapons[saved.currentWeapon]) player.currentWeapon = saved.currentWeapon;
+    }
+    if (saved && saved.ammo) {
+      for (const type of ['pistol','shotgun','smg']) if (Number.isFinite(saved.ammo[type])) player.ammo[type] = Math.max(0, Math.floor(saved.ammo[type]));
     }
     return player;
   }
@@ -850,6 +855,44 @@
   }
 
   // ============ INTERACTIONS ============
+  let activeGunStorePlayer = null;
+  function refreshGunStorePanel() {
+    if (!activeGunStorePlayer) return;
+    const p = activeGunStorePlayer;
+    document.getElementById('gun-store-balance').textContent = 'BALANCE: $' + p.money.toLocaleString();
+    document.getElementById('gun-store-inventory').textContent = 'PISTOL AMMO: ' + p.ammo.pistol + ' · SHOTGUN AMMO: ' + p.ammo.shotgun + ' · SMG AMMO: ' + p.ammo.smg;
+  }
+  function openGunStore(player) {
+    activeGunStorePlayer = player; refreshGunStorePanel();
+    const panel = document.getElementById('gun-store-panel');
+    panel.classList.add('show'); panel.setAttribute('aria-hidden','false');
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+  function closeGunStore() {
+    const panel = document.getElementById('gun-store-panel');
+    panel.classList.remove('show'); panel.setAttribute('aria-hidden','true'); activeGunStorePlayer = null;
+  }
+  function buyGunStoreAction(action) {
+    const p = activeGunStorePlayer; if (!p) return;
+    const prices = { 'buy-shotgun':350, 'buy-smg':500, 'ammo-pistol':40, 'ammo-shotgun':80, 'ammo-smg':100 };
+    if (action.startsWith('equip-')) {
+      const type = action.slice(6);
+      if (!p.weapons[type]) { showNotification('BUY THIS WEAPON FIRST','bad'); return; }
+      p.currentWeapon = type; saveGame(); refreshGunStorePanel(); showNotification(type.toUpperCase() + ' EQUIPPED','good'); return;
+    }
+    const cost = prices[action]; if (cost == null) return;
+    if (p.money < cost) { showNotification('NOT ENOUGH MONEY','bad'); return; }
+    if (action === 'buy-shotgun') {
+      if (p.weapons.shotgun) { showNotification('SHOTGUN ALREADY OWNED','good'); return; }
+      p.weapons.shotgun = true; p.currentWeapon = 'shotgun';
+    } else if (action === 'buy-smg') {
+      if (p.weapons.smg) { showNotification('SMG ALREADY OWNED','good'); return; }
+      p.weapons.smg = true; p.currentWeapon = 'smg';
+    } else if (action === 'ammo-pistol') p.ammo.pistol += 60;
+    else if (action === 'ammo-shotgun') { if (!p.weapons.shotgun) { showNotification('BUY THE SHOTGUN FIRST','bad'); return; } p.ammo.shotgun += 12; }
+    else if (action === 'ammo-smg') { if (!p.weapons.smg) { showNotification('BUY THE SMG FIRST','bad'); return; } p.ammo.smg += 60; }
+    p.money -= cost; saveGame(); updateMoneyHud(); refreshGunStorePanel(); showNotification('PURCHASE COMPLETE -$' + cost,'good');
+  }
   function purchaseShop(player,shopType) {
     if(shopType==='health') {
       if(player.health>=player.maxHealth){showNotification('FULL HEALTH','good');return;}
@@ -892,8 +935,9 @@
   }
   function tryInteract(player) {
     if(player.onFoot&&player.insideBuilding) {
+      if(document.getElementById('gun-store-panel').classList.contains('show')) return;
       const b=player.insideBuilding,e=player.entity;
-      if(b.shopType&&Math.hypot(e.x-player.interiorX,e.z+4)<5.5){purchaseShop(player,b.shopType);return;}
+      if(b.shopType&&Math.hypot(e.x-player.interiorX,e.z+4)<5.5){if(b.shopType==='gun')openGunStore(player);else purchaseShop(player,b.shopType);return;}
       if(e.z>7.2&&Math.abs(e.x-player.interiorX)<5){exitBuilding(player);return;}
       showNotification(b.shopType?'GO TO THE COUNTER OR EXIT':'GO TO THE EXIT','bad');return;
     }
@@ -925,7 +969,10 @@
     const e = player.entity;
     if (!e.gunArmed || e.gunCooldown > 0) return;
     const wep = WEAPONS[player.currentWeapon];
+    if ((player.ammo[player.currentWeapon] || 0) <= 0) { showNotification('OUT OF AMMO · VISIT THE GUN STORE','bad'); e.gunCooldown = 0.4; return; }
+    player.ammo[player.currentWeapon]--;
     e.gunCooldown = wep.cooldown;
+    saveGame();
     let dx = player.rig.look[0] - player.rig.pos[0];
     let dy = player.rig.look[1] - player.rig.pos[1];
     let dz = player.rig.look[2] - player.rig.pos[2];
@@ -1772,6 +1819,7 @@
     else if(b.kind==='o'){box(x,0.65,-4,10,1.3,2,[0.22,0.27,0.32]);for(let k=-1;k<=1;k++)box(x+k*4,1.4,-8,0.18,2.8,0.18,[0.35,0.38,0.4]);}
     else if(b.kind==='i'){box(x-5,0.7,-5,5,1.4,3,[0.30,0.28,0.22]);box(x+5,1,-7,3,2,3,[0.22,0.24,0.23]);}
     else{box(x,0.65,-4,8,1.3,2,[0.30,0.32,0.31]);box(x-8,1.3,-8,1,2.6,2,[0.28,0.30,0.31]);}
+    if(b.shopType==='gun') drawPerson({x:x,z:-8,angle:Math.PI/2,skinColor:[0.20,0.28,0.34],headColor:[0.58,0.45,0.34],gunArmed:false},vp,camPos);
     if(player.onFoot&&sphereVisible(player.entity.x,1,player.entity.z,3))drawPerson(player.entity,vp,camPos);
   }
   function drawWorld(vp,camPos,flashTime,viewer) {
@@ -1812,7 +1860,7 @@
       if (p.weapons.pistol) owned.push(p.currentWeapon === 'pistol' ? '[1]' : '1');
       if (p.weapons.shotgun) owned.push(p.currentWeapon === 'shotgun' ? '[2]' : '2');
       if (p.weapons.smg) owned.push(p.currentWeapon === 'smg' ? '[3]' : '3');
-      hudWeapon.textContent = WEAPONS[p.currentWeapon].name + '  ' + owned.join(' ');
+      hudWeapon.textContent = WEAPONS[p.currentWeapon].name + '  ' + owned.join(' ') + '  ·  ' + p.ammo[p.currentWeapon] + ' AMMO';
     } else {
       hudWeapon.textContent = 'IN VEHICLE';
     }
@@ -1941,6 +1989,8 @@
   }
 
   document.querySelectorAll('[data-action="play"]').forEach(b => b.addEventListener('click', () => { buildCity(); startGame(); }));
+  document.getElementById('gun-store-close').addEventListener('click', closeGunStore);
+  document.querySelectorAll('[data-gun-action]').forEach(b => b.addEventListener('click', () => buyGunStoreAction(b.dataset.gunAction)));
   document.querySelectorAll('[data-action="settings"]').forEach(b => b.addEventListener('click', () => {
     appState = 'settings';
     document.getElementById('main-menu').classList.remove('show');
