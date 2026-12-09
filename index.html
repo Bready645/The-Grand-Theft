@@ -153,7 +153,7 @@
   const CAR_R = 2.2;
   const PERSON_R = 0.8;
   const CATCH_DIST = 6.0;
-  const ACCEL = 62, BRAKE = 130, MAX_SPEED = 72, MAX_REVERSE = 24;
+  const ACCEL = 70, BRAKE = 150, MAX_SPEED = 80, MAX_REVERSE = 26;
   const WALK_MAX = 12, WALK_ACCEL = 55, WALK_TURN = 16;
   const TAU = Math.PI * 2;
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -479,26 +479,66 @@
   }
 
   const players = [];
+  const SAVE_KEY = 'tgt_save_v1';
+  function loadSaveProfiles() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return [];
+      const data = JSON.parse(raw);
+      return data && data.version === 1 && Array.isArray(data.players) ? data.players : [];
+    } catch (err) {
+      console.warn('TGT save could not be loaded:', err);
+      return [];
+    }
+  }
+  let savedProfiles = loadSaveProfiles();
+  function saveGame() {
+    try {
+      const next = savedProfiles.slice();
+      for (let i = 0; i < players.length; i++) {
+        const p = players[i];
+        next[i] = {
+          money: Math.max(0, Math.floor(Number(p.money) || 0)),
+          weapons: { pistol: true, shotgun: !!p.weapons.shotgun, smg: !!p.weapons.smg },
+          currentWeapon: p.currentWeapon
+        };
+      }
+      savedProfiles = next;
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ version: 1, players: savedProfiles }));
+    } catch (err) {
+      console.warn('TGT save could not be written:', err);
+    }
+  }
+
   function makePlayer(spawnX, spawnZ) {
-    const isP1 = players.length === 0;
+    const playerIndex = players.length;
+    const isP1 = playerIndex === 0;
     const car = makeCar({
       type: 'player',
       bodyColor: isP1 ? [0.043, 0.133, 0.2] : [0.15, 0.04, 0.10],
       accentColor: isP1 ? [0.22, 0.91, 1.0] : [1.0, 0.24, 0.65],
       x: spawnX, z: spawnZ, angle: -Math.PI/2
     });
-    return {
+    const player = {
       entity: car, onFoot: false,
       lookYaw: 0, lookPitch: 0, camYaw: 0, camPitch: 0,
       rig: { pos: [0, 40, 60], look: [0, 0, 0], init: false },
-      gamepadIndex: players.length,
+      gamepadIndex: playerIndex,
       health: 100, maxHealth: 100,
-      money: isP1 ? 500 : 500,
+      money: 500,
       weapons: { pistol: true, shotgun: false, smg: false },
       currentWeapon: 'pistol',
       timeSinceDamage: 99,
       respawnX: spawnX, respawnZ: spawnZ
     };
+    const saved = savedProfiles[playerIndex];
+    if (saved && Number.isFinite(saved.money)) player.money = Math.max(0, Math.floor(saved.money));
+    if (saved && saved.weapons) {
+      player.weapons.shotgun = !!saved.weapons.shotgun;
+      player.weapons.smg = !!saved.weapons.smg;
+      if (saved.currentWeapon && player.weapons[saved.currentWeapon]) player.currentWeapon = saved.currentWeapon;
+    }
+    return player;
   }
 
   let freeCars = [], cops = [], helis = [], bullets = [], copBullets = [], pedestrians = [];
@@ -549,6 +589,7 @@
 
   function addMoney(player, amount) {
     player.money += amount;
+    saveGame();
     const el = document.getElementById('hud-money');
     if (players[0] === player) {
       el.textContent = '$' + player.money.toLocaleString();
@@ -819,22 +860,24 @@
     if (!e.gunArmed || e.gunCooldown > 0) return;
     const wep = WEAPONS[player.currentWeapon];
     e.gunCooldown = wep.cooldown;
-    const baseAngle = player.camYaw;
+    let dx = player.rig.look[0] - player.rig.pos[0];
+    let dy = player.rig.look[1] - player.rig.pos[1];
+    let dz = player.rig.look[2] - player.rig.pos[2];
+    const length = Math.hypot(dx, dy, dz) || 1;
+    dx /= length; dy /= length; dz /= length;
     for (let i = 0; i < wep.pellets; i++) {
       const spread = wep.spread > 0 ? (Math.random() - 0.5) * wep.spread * 2 : 0;
-      const a = baseAngle + spread;
-      const fx = Math.cos(a), fz = Math.sin(a);
+      const c = Math.cos(spread), sn = Math.sin(spread);
+      const shotX = dx * c - dz * sn, shotZ = dx * sn + dz * c;
       bullets.push({
-        x: e.x + fx * 0.8, z: e.z + fz * 0.8,
-        vx: fx * 120, vz: fz * 120,
-        life: wep.range / 120,
-        damage: wep.damage,
-        range: wep.range,
-        traveled: 0
+        x: e.x + shotX * 0.8, y: 1.0, z: e.z + shotZ * 0.8,
+        vx: shotX * 120, vy: dy * 120, vz: shotZ * 120,
+        life: wep.range / 120, damage: wep.damage, range: wep.range,
+        traveled: 0, ownerIndex: players.indexOf(player)
       });
     }
-    spawnParticle(e.x + Math.cos(baseAngle) * 0.8, 1.0, e.z + Math.sin(baseAngle) * 0.8, [1.0, 0.9, 0.4], { size: 14, grow: 2 });
-    e.angle = baseAngle;
+    spawnParticle(e.x + dx * 0.8, 1.0 + dy * 0.8, e.z + dz * 0.8, [1.0, 0.9, 0.4], { size: 14, grow: 2 });
+    e.angle = Math.atan2(dz, dx);
     commitCrime(0.15);
   }
 
@@ -919,26 +962,25 @@
   }
 
   function updatePedestrians(dt) {
-    const target = players[0] ? players[0].entity : null;
     for (const ped of pedestrians) {
       if (!ped.pedestrianAlive) continue;
-      let fleeing = false;
-      if (target) {
-        if (hasCommittedCrime && heat > 0) fleeing = true;
-        if (target.type === 'person' && target.gunArmed) {
-          const d = Math.hypot(ped.x - target.x, ped.z - target.z);
-          if (d < 18) fleeing = true;
+      let threat = null, threatDistance = Infinity;
+      for (const player of players) {
+        const entity = player.entity;
+        const d = Math.hypot(ped.x - entity.x, ped.z - entity.z);
+        if ((hasCommittedCrime && heat > 0) || (entity.type === 'person' && entity.gunArmed && d < 18)) {
+          if (d < threatDistance) { threat = entity; threatDistance = d; }
         }
       }
-      if (fleeing) ped.fleeTimer = 2;
-      if (ped.fleeTimer > 0 && target) {
+      if (threat) ped.fleeTimer = 2;
+      if (ped.fleeTimer > 0 && threat) {
         ped.fleeTimer -= dt;
-        const dx = ped.x - target.x, dz = ped.z - target.z;
+        const dx = ped.x - threat.x, dz = ped.z - threat.z;
         const d = Math.hypot(dx, dz) || 1;
-        ped.vx = (dx / d) * 9;
-        ped.vz = (dz / d) * 9;
+        ped.vx = (dx / d) * 9; ped.vz = (dz / d) * 9;
         ped.angle = Math.atan2(ped.vz, ped.vx);
       } else {
+        ped.fleeTimer = Math.max(0, ped.fleeTimer - dt);
         ped.wanderTimer -= dt;
         if (ped.wanderTimer <= 0) {
           ped.wanderTimer = 2 + Math.random() * 3;
@@ -951,13 +993,15 @@
       ped.x += ped.vx * dt; ped.z += ped.vz * dt;
       collideBuildings(ped, PERSON_R);
       clampToArena(ped);
-      if (target && target.type === 'player') {
-        const d = Math.hypot(ped.x - target.x, ped.z - target.z);
-        if (d < CAR_R + PERSON_R + 0.5 && target.speed > 15) {
+      for (const player of players) {
+        const entity = player.entity;
+        const d = Math.hypot(ped.x - entity.x, ped.z - entity.z);
+        if (entity.type === 'player' && d < CAR_R + PERSON_R + 0.5 && entity.speed > 15) {
           killPedestrian(ped);
           spawnParticle(ped.x, 1, ped.z, [0.6, 0.1, 0.15], { size: 35, grow: 3 });
-          addMoney(players[0], 25);
+          addMoney(player, 25);
           commitCrime(0.4);
+          break;
         }
       }
     }
@@ -1102,6 +1146,17 @@
     helis.push({ x: target.x + rand(-60, 60), z: target.z + rand(-60, 60), y: 32, angle: 0, rotorSpin: 0, vx: 0, vz: 0 });
   }
 
+  function nearestPlayerEntity(reference) {
+    if (!players.length) return reference;
+    let best = players[0].entity, bestD2 = Infinity;
+    for (const p of players) {
+      const dx = p.entity.x - reference.x, dz = p.entity.z - reference.z;
+      const d2 = dx*dx + dz*dz;
+      if (d2 < bestD2) { bestD2 = d2; best = p.entity; }
+    }
+    return best;
+  }
+
   function updatePolice(dt, target) {
     if (!hasCommittedCrime) return;
     let copCount = 0, swatCount = 0, tankCount = 0;
@@ -1137,6 +1192,7 @@
     for (let i = cops.length - 1; i >= 0; i--) {
       const c = cops[i];
       if (c.type === 'block') continue;
+      target = nearestPlayerEntity(c);
       const input = policeAI(c, target, dt);
       updateCarPhysics(c, input, dt);
       collideBuildings(c, CAR_R);
@@ -1175,6 +1231,7 @@
     }
     for (let i = 0; i < helis.length; i++) {
       const h = helis[i];
+      target = nearestPlayerEntity(h);
       const dx = target.x - h.x, dz = target.z - h.z;
       const d = Math.hypot(dx, dz) || 1;
       h.vx = lerp(h.vx, (dx/d) * 45, dt * 0.8);
@@ -1206,33 +1263,35 @@
   function updateBullets(dt) {
     for (let i = bullets.length - 1; i >= 0; i--) {
       const b = bullets[i];
-      b.x += b.vx * dt; b.z += b.vz * dt; b.life -= dt; b.traveled += Math.hypot(b.vx, b.vz) * dt;
-      if (b.life <= 0 || b.traveled > b.range) { bullets.splice(i, 1); continue; }
+      b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+      b.life -= dt; b.traveled += Math.hypot(b.vx, b.vy, b.vz) * dt;
+      if (b.life <= 0 || b.traveled > b.range || b.y < 0 || b.y > 80) { bullets.splice(i, 1); continue; }
+      const shooter = players[b.ownerIndex] || players[0];
       let hit = false;
       for (let j = cops.length - 1; j >= 0; j--) {
         const c = cops[j];
-        if ((c.x - b.x)**2 + (c.z - b.z)**2 < 16) {
+        if (b.y >= 0.15 && b.y <= 2.8 && (c.x - b.x)**2 + (c.z - b.z)**2 < 16) {
           c.health -= b.damage;
           if (c.health <= 0) {
             const reward = c.type === 'tank' ? 800 : c.type === 'swat' ? 400 : 150;
             spawnParticle(c.x, 1.0, c.z, [1.0, 0.4, 0.3], { size: 35, grow: 3 });
             cops.splice(j, 1);
-            addMoney(players[0], reward);
+            if (shooter) addMoney(shooter, reward);
             commitCrime(0.5);
             showNotification('+' + reward, 'good');
           } else {
-            spawnParticle(b.x, 1.0, b.z, [1.0, 0.6, 0.3], { size: 12, grow: 1 });
-            addMoney(players[0], 15);
+            spawnParticle(b.x, b.y, b.z, [1.0, 0.6, 0.3], { size: 12, grow: 1 });
+            if (shooter) addMoney(shooter, 15);
           }
           hit = true; break;
         }
       }
-      if (!hit) for (const ped of pedestrians) {
+      if (!hit && b.y >= 0.15 && b.y <= 2.3) for (const ped of pedestrians) {
         if (!ped.pedestrianAlive) continue;
         if ((ped.x - b.x)**2 + (ped.z - b.z)**2 < 1.5) {
           killPedestrian(ped);
           spawnParticle(ped.x, 1, ped.z, [0.6, 0.1, 0.15], { size: 30, grow: 3 });
-          addMoney(players[0], 50);
+          if (shooter) addMoney(shooter, 50);
           commitCrime(0.4);
           showNotification('+$50', 'good');
           hit = true; break;
@@ -1292,6 +1351,7 @@
   function updateMoneyHud() {
     const p = players[0];
     if (!p) return;
+    saveGame();
     document.getElementById('hud-money').textContent = '$' + p.money.toLocaleString();
   }
 
@@ -1600,7 +1660,7 @@
     gl.uniform1f(solidLoc.uUseTexture, 0.0);
     gl.uniform3f(solidLoc.uBaseColor, 1, 1, 1);
     for (let i = 0; i < bullets.length; i++) {
-      compose(_m, bullets[i].x, 1.0, bullets[i].z, 0, 0, 0.15, 0.15, 0.15);
+      compose(_m, bullets[i].x, bullets[i].y || 1.0, bullets[i].z, 0, 0, 0.15, 0.15, 0.15);
       gl.uniformMatrix4fv(solidLoc.uModel, false, _m);
       gl.uniform3f(solidLoc.uEmissive, 3, 2.5, 1);
       gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
@@ -1778,6 +1838,7 @@
     minimap.classList.toggle('show', !splitScreen);
     hintPanel.style.display = 'block';
     p1Tag.textContent = 'P1'; p2Tag.textContent = 'P2';
+    saveGame();
     updateHudDynamic();
   }
 
@@ -1888,20 +1949,22 @@
       updatePolice(dt, target);
       updateBullets(dt);
       updatePedestrians(dt);
-      let copTouch = false;
-      for (let i = 0; i < cops.length; i++) {
-        const c = cops[i];
+      let bustedPlayer = null;
+      for (const c of cops) {
         if (c.type === 'block') continue;
-        if ((c.x - target.x)**2 + (c.z - target.z)**2 < (CAR_R * 3)**2) { copTouch = true; break; }
-      }
-      if (copTouch && target.speed < 8) bustedTimer += dt;
-      else bustedTimer = Math.max(0, bustedTimer - dt * 2);
-      if (bustedTimer > 2) {
         for (const p of players) {
-          const lost = Math.floor(p.money * 0.15);
-          p.money = Math.max(0, p.money - lost);
-          showNotification('BUSTED  -$' + lost, 'bad');
+          const dx = c.x - p.entity.x, dz = c.z - p.entity.z;
+          if (dx*dx + dz*dz < (CAR_R * 3)**2) { bustedPlayer = p; break; }
         }
+        if (bustedPlayer) break;
+      }
+      if (bustedPlayer && bustedPlayer.entity.speed < 8) bustedTimer += dt;
+      else bustedTimer = Math.max(0, bustedTimer - dt * 2);
+      if (bustedTimer > 2 && bustedPlayer) {
+        const lost = Math.floor(bustedPlayer.money * 0.15);
+        bustedPlayer.money = Math.max(0, bustedPlayer.money - lost);
+        saveGame();
+        showNotification('BUSTED  -$' + lost, 'bad');
         heat = 0; hasCommittedCrime = false; escapeNotified = false;
         timeSinceSeen = 0; bustedTimer = 0;
         cops.length = 0; helis.length = 0; copBullets.length = 0;
