@@ -1156,7 +1156,7 @@
     } else if (action === 'ammo-pistol') p.ammo.pistol += 60;
     else if (action === 'ammo-shotgun') { if (!p.weapons.shotgun) { showNotification('BUY THE SHOTGUN FIRST','bad'); return; } p.ammo.shotgun += 12; }
     else if (action === 'ammo-smg') { if (!p.weapons.smg) { showNotification('BUY THE SMG FIRST','bad'); return; } p.ammo.smg += 60; }
-    p.money -= cost; saveGame(); updateMoneyHud(); refreshGunStorePanel(); playSfx('pickup'); showNotification('PURCHASE COMPLETE -
+    p.money -= cost; saveGame(); updateMoneyHud(); refreshGunStorePanel(); playSfx('pickup'); showNotification('PURCHASE COMPLETE','good');
   }
   function purchaseShop(player,shopType) {
     if(shopType==='health') {
