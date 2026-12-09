@@ -1946,7 +1946,7 @@
       mat4Mul(_bodyMat, _base, _m); gl.uniformMatrix4fv(solidLoc.uModel, false, _bodyMat);
       gl.uniform3fv(solidLoc.uBaseColor, tankBarrel); gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
     } else {
-      const roof=car.vehicleClass==='hypercar'?[.82,.38,.42]:car.vehicleClass==='supercar'?[.82,.48,.46]:car.vehicleClass==='bus'?[.9,1.05,.88]:['truck','van','delivery'].includes(car.vehicleClass)?[.88,1.15,.62]:['suv','offroad'].includes(car.vehicleClass)?[.86,.9,.62]:[.75,.85,.5];
+      const roof=car.vehicleClass==='hypercar'?[.82,.38,.42]:car.vehicleClass==='supercar'?[.82,.48,.46]:car.vehicleClass==='bus'?[.9,1.05,.88]:['truck','van','delivery','ambulance','fireengine','minibus','camper'].includes(car.vehicleClass)?[.88,1.15,.62]:['suv','offroad'].includes(car.vehicleClass)?[.86,.9,.62]:[.75,.85,.5];
       compose(_m,0,sy+roof[1]*.42,-.3,0,0,sx*roof[0],sy*roof[1],sz*roof[2]);
       mat4Mul(_cabMat, _base, _m); gl.uniformMatrix4fv(solidLoc.uModel, false, _cabMat);
       gl.uniform3fv(solidLoc.uBaseColor, carDark); gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
