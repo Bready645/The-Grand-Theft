@@ -93,9 +93,15 @@
   .mod-card { width:min(540px,94vw); max-height:88vh; overflow:auto; padding:24px; background:linear-gradient(145deg,#101d2d,#060b13); border:1px solid rgba(56,232,255,.55); border-radius:12px; color:#eafcff; box-shadow:0 20px 80px rgba(0,0,0,.65); }
   .mod-card h2 { letter-spacing:.2em; margin-bottom:8px; }
   .mod-card p { color:#8fb6d6; font-size:12px; margin-bottom:14px; }
-  .mod-actions { display:grid;grid-template-columns:1fr 1fr;gap:9px; }
-  .mod-actions button { padding:12px 10px;background:#13273b;color:#eafcff;border:1px solid rgba(56,232,255,.25);border-radius:7px;font:inherit;font-size:11px;font-weight:800;letter-spacing:.08em;cursor:pointer; }
+  .mod-section { margin:15px 0 8px;padding-top:11px;border-top:1px solid rgba(120,190,220,.17);color:#62eaff;font-size:10px;font-weight:900;letter-spacing:.2em; }
+  .mod-card { width:min(780px,96vw);max-height:91vh;overflow:auto;padding:20px;background:linear-gradient(145deg,#101d2d,#060b13);border:1px solid rgba(56,232,255,.55);border-radius:12px;color:#eafcff; }
+  .mod-actions { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px; }
+  .mod-actions button { min-height:38px;padding:9px 7px;background:#13273b;color:#eafcff;border:1px solid rgba(56,232,255,.25);border-radius:7px;font:inherit;font-size:10px;font-weight:800;letter-spacing:.05em;cursor:pointer; }
   .mod-actions button.active { background:#15556a;border-color:#68f0ff;color:white; }
+  .mod-slider { display:flex;align-items:center;gap:12px;margin:10px 0;color:#b9d5e8;font-size:11px; }
+  .mod-slider input { flex:1;accent-color:#38e8ff; }
+  .mod-small { color:#6d91aa;font-size:10px;margin-top:8px; }
+  @media(max-width:560px){.mod-actions{grid-template-columns:repeat(2,minmax(0,1fr));}.mod-card{padding:14px;}}
   #hint-panel { position: fixed; left: 22px; bottom: 22px; font-size: 10px; letter-spacing: .12em; color: #4d6884; line-height: 1.9; z-index: 6; pointer-events: none; text-shadow: 0 0 6px rgba(0,0,0,.8); max-width: 320px; }
   #hint-panel b { color: #8fb6d6; }
   #mouse-hint { display: none; margin-top: 6px; color: #ffd166; font-weight: 800; letter-spacing: .2em; text-shadow: 0 0 10px rgba(255,183,3,.6); }
@@ -182,19 +188,45 @@
     <div class="setting-row"><span>FILM GRAIN</span><button class="toggle-btn" id="graphics-grain">ON</button></div>
     <div class="setting-row"><span>CHROMATIC FX</span><button class="toggle-btn" id="graphics-chroma">ON</button></div>
     <div class="setting-row"><span>FOG</span><button class="toggle-btn" id="graphics-fog">ON</button></div>
+    <div class="setting-row"><span>SOUND</span><button class="toggle-btn" id="audio-enabled">ON</button></div>
+    <div class="setting-row"><span>MASTER VOLUME</span><input id="audio-volume" type="range" min="0" max="100" value="70" style="width:140px"><b id="audio-volume-value">70%</b></div>
     <div class="setting-row"><span>MOD MENU KEY</span><input id="modmenu-key" type="password" autocomplete="off" placeholder="ENTER ACCESS KEY" style="width:150px"></div>
     <div class="setting-note">Graphics changes save automatically. Higher presets may reduce FPS on weaker computers.</div>
   </div>
   <button class="menu-btn secondary" data-action="back">BACK</button>
 </div>
 <div id="mod-menu"><div class="mod-card">
-  <h2>DEVELOPER MOD MENU</h2><p>Local gameplay modifiers. Changes apply immediately and reset when the page reloads.</p>
-  <div class="mod-actions">
-    <button data-mod="invincible">INVINCIBILITY: OFF</button>
-    <button data-mod="infiniteAmmo">INFINITE AMMO: OFF</button>
-    <button data-mod="noPolice">DISABLE POLICE: OFF</button>
-    <button data-mod="superSpeed">VEHICLE BOOST: OFF</button>
+  <h2>DEVELOPER MOD MENU</h2><p>Expanded local sandbox controls. Changes apply immediately; temporary modifiers reset on reload.</p>
+  <div class="mod-section">PLAYER & VEHICLE MODIFIERS</div><div class="mod-actions">
+    <button data-mod="invincible">INVINCIBILITY: OFF</button><button data-mod="infiniteAmmo">INFINITE AMMO: OFF</button>
+    <button data-mod="noPolice">DISABLE POLICE: OFF</button><button data-mod="superSpeed">VEHICLE BOOST: OFF</button>
+    <button data-mod="fastRun">FAST RUN: OFF</button><button data-mod="superGrip">SUPER GRIP: OFF</button>
+    <button data-mod="slowMotion">SLOW MOTION: OFF</button><button data-mod="freezePeds">FREEZE NPCS: OFF</button>
+    <button data-mod="noTraffic">DISABLE TRAFFIC: OFF</button>
   </div>
+  <div class="mod-section">PLAYER ACTIONS</div><div class="mod-actions">
+    <button data-mod-action="heal">RESTORE HEALTH</button><button data-mod-action="repair">REPAIR VEHICLES</button>
+    <button data-mod-action="ammo">REFILL ALL AMMO</button><button data-mod-action="weapons">UNLOCK WEAPONS</button>
+    <button data-mod-action="cash10">GIVE $10,000</button><button data-mod-action="cash100">GIVE $100,000</button>
+  </div>
+  <div class="mod-section">WANTED LEVEL</div><div class="mod-slider"><span>WANTED STARS</span><input id="mod-wanted" type="range" min="0" max="6" step="1" value="0"><b id="mod-wanted-value">0</b></div>
+  <div class="mod-actions"><button data-mod-action="clearWanted">CLEAR WANTED</button><button data-mod-action="maxWanted">MAX WANTED</button></div>
+  <div class="mod-section">CITY TELEPORTS</div><div class="mod-actions">
+    <button data-teleport="downtown">DOWNTOWN</button><button data-teleport="clinic">CLINIC</button>
+    <button data-teleport="cafe">CAFE</button><button data-teleport="gunstore">GUN STORE</button>
+    <button data-teleport="stadium">STADIUM</button><button data-teleport="airport">AIRPORT</button>
+    <button data-teleport="warehouse">WAREHOUSE</button><button data-teleport="cityhall">CITY HALL</button>
+  </div>
+  <div class="mod-section">VEHICLES & NPCS</div><div class="mod-actions">
+    <button data-mod-action="spawnSports">SPAWN SPORTS CAR</button><button data-mod-action="spawnSUV">SPAWN SUV</button>
+    <button data-mod-action="spawnTaxi">SPAWN TAXI</button><button data-mod-action="spawnFleet">SPAWN 5 CARS</button>
+    <button data-mod-action="clearCars">CLEAR PARKED CARS</button><button data-mod-action="addPeds">ADD 10 NPCS</button>
+    <button data-mod-action="clearPeds">CLEAR NPCS</button><button data-mod-action="clearCops">CLEAR POLICE</button>
+  </div>
+  <div class="mod-section">SOUND & WORLD</div><div class="mod-actions">
+    <button data-mod-action="soundTest">PLAY SOUND TEST</button><button data-mod-action="resetMods">RESET MODIFIERS</button>
+  </div>
+  <div class="mod-small">Local single-player sandbox tools. Save-backed money and weapon changes use this browser's normal save.</div>
   <button class="menu-btn secondary" id="mod-close" style="width:100%;margin-top:16px">CLOSE MOD MENU</button>
 </div></div>
 
@@ -235,8 +267,74 @@
   const GRAPHICS_KEY = 'tgt_graphics_v2';
   const MOD_ACCESS_KEY = 'TGT-OVERRIDE-645';
   const graphics = { preset:'balanced', bloom:true, grain:true, chroma:true, fog:true, scale:1 };
-  const modOptions = { invincible:false, infiniteAmmo:false, noPolice:false, superSpeed:false };
+  const modOptions = { invincible:false, infiniteAmmo:false, noPolice:false, superSpeed:false, fastRun:false, superGrip:false, slowMotion:false, freezePeds:false, noTraffic:false };
   let mouseLocked = false;
+  // Layered Web Audio sound design: filtered noise, low engine harmonics and short transient layers.
+  const AUDIO_KEY='tgt_audio_v1';
+  let audioEnabled=true,audioVolume=0.7,audioCtx=null,masterGain=null,engineGain=null,engineFilter=null,engineOscA=null,engineOscB=null;
+  try{const savedAudio=JSON.parse(localStorage.getItem(AUDIO_KEY)||'{}');if(typeof savedAudio.enabled==='boolean')audioEnabled=savedAudio.enabled;if(Number.isFinite(savedAudio.volume))audioVolume=clamp(savedAudio.volume,0,1);}catch(e){}
+  function saveAudio(){try{localStorage.setItem(AUDIO_KEY,JSON.stringify({enabled:audioEnabled,volume:audioVolume}));}catch(e){}}
+  function syncAudioUI(){
+    const b=document.getElementById('audio-enabled'),v=document.getElementById('audio-volume'),label=document.getElementById('audio-volume-value');
+    if(b){b.textContent=audioEnabled?'ON':'OFF';b.classList.toggle('active',audioEnabled);}
+    if(v)v.value=Math.round(audioVolume*100);if(label)label.textContent=Math.round(audioVolume*100)+'%';
+    if(masterGain)masterGain.gain.setTargetAtTime(audioEnabled?audioVolume:0,audioCtx.currentTime,.04);
+  }
+  function initAudio(){
+    const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+    if(!audioCtx){
+      audioCtx=new AC();masterGain=audioCtx.createGain();masterGain.gain.value=audioEnabled?audioVolume:0;masterGain.connect(audioCtx.destination);
+      engineFilter=audioCtx.createBiquadFilter();engineFilter.type='lowpass';engineFilter.frequency.value=520;engineFilter.Q.value=1.2;
+      engineGain=audioCtx.createGain();engineGain.gain.value=0;engineFilter.connect(engineGain);engineGain.connect(masterGain);
+      engineOscA=audioCtx.createOscillator();engineOscA.type='sawtooth';engineOscA.frequency.value=48;engineOscA.connect(engineFilter);engineOscA.start();
+      engineOscB=audioCtx.createOscillator();engineOscB.type='triangle';engineOscB.frequency.value=96;engineOscB.connect(engineFilter);engineOscB.start();
+    }
+    if(audioCtx.state==='suspended')audioCtx.resume();
+    syncAudioUI();
+  }
+  function noiseBurst(duration,frequency,q,gainAmount){
+    if(!audioCtx||!audioEnabled)return;
+    const length=Math.max(1,Math.floor(audioCtx.sampleRate*duration)),buffer=audioCtx.createBuffer(1,length,audioCtx.sampleRate),data=buffer.getChannelData(0);
+    for(let i=0;i<length;i++){const fade=1-i/length;data[i]=(Math.random()*2-1)*fade*fade;}
+    const src=audioCtx.createBufferSource(),filter=audioCtx.createBiquadFilter(),gain=audioCtx.createGain();
+    src.buffer=buffer;filter.type='bandpass';filter.frequency.value=frequency;filter.Q.value=q;
+    gain.gain.setValueAtTime(gainAmount,audioCtx.currentTime);gain.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+duration);
+    src.connect(filter);filter.connect(gain);gain.connect(masterGain);src.start();src.stop(audioCtx.currentTime+duration);
+  }
+  function playSfx(kind){
+    if(!audioEnabled)return;initAudio();if(!audioCtx)return;
+    const now=audioCtx.currentTime;
+    if(kind==='gun'){
+      noiseBurst(.19,1450,0.7,.34);
+      const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type='sawtooth';o.frequency.setValueAtTime(118,now);o.frequency.exponentialRampToValueAtTime(42,now+.13);
+      g.gain.setValueAtTime(.22,now);g.gain.exponentialRampToValueAtTime(.001,now+.16);o.connect(g);g.connect(masterGain);o.start(now);o.stop(now+.17);
+    }else if(kind==='crash'){
+      noiseBurst(.32,430,0.45,.24);
+      const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type='triangle';o.frequency.setValueAtTime(74,now);o.frequency.exponentialRampToValueAtTime(28,now+.28);
+      g.gain.setValueAtTime(.25,now);g.gain.exponentialRampToValueAtTime(.001,now+.3);o.connect(g);g.connect(masterGain);o.start(now);o.stop(now+.31);
+    }else if(kind==='door'){
+      noiseBurst(.22,620,0.55,.12);noiseBurst(.1,2100,1.2,.035);
+    }else if(kind==='ui'){
+      noiseBurst(.035,1800,1.4,.035);
+      const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type='sine';o.frequency.setValueAtTime(420,now);o.frequency.exponentialRampToValueAtTime(250,now+.045);
+      g.gain.setValueAtTime(.025,now);g.gain.exponentialRampToValueAtTime(.001,now+.05);o.connect(g);g.connect(masterGain);o.start(now);o.stop(now+.055);
+    }else if(kind==='pickup'){
+      noiseBurst(.08,900,1.5,.06);
+      const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type='triangle';o.frequency.setValueAtTime(520,now);o.frequency.linearRampToValueAtTime(780,now+.1);
+      g.gain.setValueAtTime(.055,now);g.gain.exponentialRampToValueAtTime(.001,now+.13);o.connect(g);g.connect(masterGain);o.start(now);o.stop(now+.14);
+    }
+  }
+  function updateEngineAudio(){
+    if(!audioCtx||!engineGain||!players.length)return;
+    const p=players[0],car=!p.onFoot&&!p.insideBuilding?p.entity:null,speed=car?Math.hypot(car.vx,car.vz):0;
+    const target=audioEnabled&&car?.type==='player'?.045+Math.min(speed/90,.8)*.09:0;
+    const rpm=car?48+Math.min(speed,100)*1.45:48;
+    engineOscA.frequency.setTargetAtTime(rpm,audioCtx.currentTime,.07);engineOscB.frequency.setTargetAtTime(rpm*2.02,audioCtx.currentTime,.07);
+    engineFilter.frequency.setTargetAtTime(260+Math.min(speed,100)*12,audioCtx.currentTime,.08);
+    engineGain.gain.setTargetAtTime(target,audioCtx.currentTime,.12);
+  }
+
+  
   try { Object.assign(graphics, JSON.parse(localStorage.getItem(GRAPHICS_KEY)||'{}')); } catch(e) {}
   function saveGraphics(){ try{localStorage.setItem(GRAPHICS_KEY,JSON.stringify(graphics));}catch(e){} }
   function applyGraphicsPreset(name){
@@ -254,9 +352,48 @@
   }
   function toggleMod(key){
     modOptions[key]=!modOptions[key];
+    const names={invincible:'INVINCIBILITY',infiniteAmmo:'INFINITE AMMO',noPolice:'DISABLE POLICE',superSpeed:'VEHICLE BOOST',fastRun:'FAST RUN',superGrip:'SUPER GRIP',slowMotion:'SLOW MOTION',freezePeds:'FREEZE NPCS',noTraffic:'DISABLE TRAFFIC'};
     const b=document.querySelector('[data-mod="'+key+'"]');
-    if(b){const names={invincible:'INVINCIBILITY',infiniteAmmo:'INFINITE AMMO',noPolice:'DISABLE POLICE',superSpeed:'VEHICLE BOOST'};b.textContent=names[key]+': '+(modOptions[key]?'ON':'OFF');b.classList.toggle('active',modOptions[key]);}
-    if(key==='noPolice'&&modOptions.noPolice){cops.length=0;helis.length=0;copBullets.length=0;heat=0;hasCommittedCrime=false;}
+    if(b){b.textContent=(names[key]||key.toUpperCase())+': '+(modOptions[key]?'ON':'OFF');b.classList.toggle('active',!!modOptions[key]);}
+    if(key==='noPolice'&&modOptions.noPolice)clearWantedLevel();
+    if(key==='noTraffic'&&modOptions.noTraffic)freeCars.length=0;
+  }
+  function clearWantedLevel(){cops.length=0;helis.length=0;copBullets.length=0;heat=0;hasCommittedCrime=false;timeSinceSeen=0;bustedTimer=0;escapeNotified=false;updateHudDynamic();}
+  function setWantedLevel(stars){
+    heat=clamp(Math.floor(stars),0,6);hasCommittedCrime=heat>0;timeSinceSeen=0;escapeNotified=false;
+    if(heat===0)clearWantedLevel();
+    const slider=document.getElementById('mod-wanted'),value=document.getElementById('mod-wanted-value');
+    if(slider)slider.value=heat;if(value)value.textContent=String(heat);updateHudDynamic();
+  }
+  function teleportToLocation(name){
+    const spots={downtown:[0,0,'DOWNTOWN'],clinic:[330,-330,'CLINIC'],cafe:[-330,330,'CAFE'],gunstore:[330,330,'GUN STORE'],stadium:[700,-770,'STADIUM'],airport:[-700,770,'AIRPORT'],warehouse:[700,770,'WAREHOUSE'],cityhall:[-700,-770,'CITY HALL']};
+    if(!players.length){showNotification('START A GAME FIRST','bad');return;}
+    const spot=spots[name];if(!spot)return;
+    players.forEach((p,i)=>{p.insideBuilding=null;p.outsidePosition=null;p.entity.x=spot[0]+i*5;p.entity.z=spot[1]+8;p.entity.vx=0;p.entity.vz=0;p.entity.speed=0;p.entity.vF=0;p.entity.vL=0;p.rig.init=false;});
+    showNotification('TELEPORTED · '+spot[2],'good');
+  }
+  function spawnModVehicle(kind){
+    if(!players.length){showNotification('START A GAME FIRST','bad');return;}
+    const e=players[0].entity,a=e.angle||0,x=e.x+Math.cos(a)*9,z=e.z+Math.sin(a)*9;
+    const styles={sports:{bodyColor:[.8,.08,.12],accentColor:[1,.75,.25],size:[2.1,.65,4.2]},suv:{bodyColor:[.12,.22,.34],accentColor:[.35,.8,1],size:[2.5,1,4.8]},taxi:{bodyColor:[.95,.68,.08],accentColor:[.1,.1,.1],size:[2.2,.75,4.4]}};
+    const v=styles[kind];freeCars.push(makeCar({type:'parked',x,z,angle:a,bodyColor:v.bodyColor,accentColor:v.accentColor,size:v.size}));showNotification(kind.toUpperCase()+' SPAWNED','good');
+  }
+  function runModAction(action){
+    if(!players.length&&!['clearWanted','clearCars','clearPeds','clearCops','soundTest','resetMods'].includes(action)){showNotification('START A GAME FIRST','bad');return;}
+    if(action==='heal'){players.forEach(p=>p.health=p.maxHealth);updateHealthHud();showNotification('HEALTH RESTORED','good');}
+    else if(action==='repair'){players.forEach(p=>{p.entity.health=2;p.entity.vx=0;p.entity.vz=0;p.entity.speed=0;});freeCars.forEach(c=>c.health=2);showNotification('VEHICLES REPAIRED','good');}
+    else if(action==='ammo'){players.forEach(p=>{p.ammo.pistol=999;p.ammo.shotgun=999;p.ammo.smg=999;});saveGame();updateHudDynamic();showNotification('AMMO REFILLED','good');}
+    else if(action==='weapons'){players.forEach(p=>{p.weapons.pistol=true;p.weapons.shotgun=true;p.weapons.smg=true;p.currentWeapon='smg';p.ammo.pistol=Math.max(120,p.ammo.pistol);p.ammo.shotgun=Math.max(60,p.ammo.shotgun);p.ammo.smg=Math.max(240,p.ammo.smg);});saveGame();updateHudDynamic();showNotification('WEAPONS UNLOCKED','good');}
+    else if(action==='cash10'||action==='cash100'){players.forEach(p=>addMoney(p,action==='cash10'?10000:100000));showNotification('CASH ADDED','good');}
+    else if(action==='clearWanted'||action==='clearCops')clearWantedLevel();
+    else if(action==='maxWanted')setWantedLevel(6);
+    else if(action==='spawnSports'||action==='spawnSUV'||action==='spawnTaxi')spawnModVehicle(action==='spawnSports'?'sports':action==='spawnSUV'?'suv':'taxi');
+    else if(action==='spawnFleet'){for(let i=0;i<5;i++)spawnModVehicle(i%2?'suv':'sports');}
+    else if(action==='clearCars'){freeCars.length=0;showNotification('PARKED CARS CLEARED','good');}
+    else if(action==='addPeds'){for(let i=0;i<10;i++){const sp=findSpawn();pedestrians.push(makePerson(sp.x,sp.z,Math.random()*TAU,{isPedestrian:true}));}showNotification('10 NPCS ADDED','good');}
+    else if(action==='clearPeds'){pedestrians.length=0;showNotification('NPCS CLEARED','good');}
+    else if(action==='soundTest'){playSfx('door');setTimeout(()=>playSfx('pickup'),180);setTimeout(()=>playSfx('crash'),360);showNotification('SOUND CHECK PLAYING','good');}
+    else if(action==='resetMods'){Object.keys(modOptions).forEach(k=>{modOptions[k]=false;const b=document.querySelector('[data-mod="'+k+'"]');if(b){b.classList.remove('active');b.textContent=(k==='superSpeed'?'VEHICLE BOOST':k.toUpperCase().replace(/([A-Z])/g,' $1'))+': OFF';}});clearWantedLevel();showNotification('MODIFIERS RESET','good');}
   }
 
   // ============ MATH ============
@@ -1096,6 +1233,7 @@
     if (!modOptions.infiniteAmmo && (player.ammo[player.currentWeapon] || 0) <= 0) { showNotification('OUT OF AMMO · VISIT THE GUN STORE','bad'); e.gunCooldown = 0.4; return; }
     if(!modOptions.infiniteAmmo)player.ammo[player.currentWeapon]--;
     e.gunCooldown = wep.cooldown;
+    playSfx('gun');
     saveGame();
     let dx = player.rig.look[0] - player.rig.pos[0];
     let dy = player.rig.look[1] - player.rig.pos[1];
@@ -1141,8 +1279,8 @@
     const rollingResistance = 1.15 * Math.sign(vF || 0);
     const aeroDrag = 0.0038 * vF * Math.abs(vF);
     vF += (driveF - rollingResistance - aeroDrag) * dt;
-    vF = clamp(vF, -22, 88);
-    const grip = input.handbrake ? 1.35 : lerp(5.8, 3.7, speedFactor);
+    vF = clamp(vF, -22, modOptions.superSpeed ? 125 : 88);
+    const grip = (input.handbrake ? 1.35 : lerp(5.8, 3.7, speedFactor)) * (modOptions.superGrip ? 1.8 : 1);
     const lateralAccel = clamp(-vL * grip, -24, 24);
     vL += lateralAccel * dt;
     const wheelbase = 4.1;
@@ -1182,8 +1320,9 @@
     const mlen = Math.hypot(mvx, mvz);
     let targetVX = 0, targetVZ = 0;
     if (mlen > 0.05) {
-      targetVX = (mvx / mlen) * WALK_MAX;
-      targetVZ = (mvz / mlen) * WALK_MAX;
+      const walkSpeed = WALK_MAX * (modOptions.fastRun ? 2.2 : 1);
+      targetVX = (mvx / mlen) * walkSpeed;
+      targetVZ = (mvz / mlen) * walkSpeed;
     }
     const k = Math.min(1, WALK_ACCEL * dt / WALK_MAX);
     person.vx += (targetVX - person.vx) * k;
@@ -1202,6 +1341,7 @@
   }
 
   function updatePedestrians(dt) {
+    if(modOptions.freezePeds)return;
     for (const ped of pedestrians) {
       if (!ped.pedestrianAlive) continue;
       let threat = null, threatDistance = Infinity;
@@ -2054,6 +2194,7 @@
 
   // ============ GAME FLOW ============
   function startGame() {
+    initAudio();playSfx('ui');
     appState = 'playing';
     document.getElementById('main-menu').classList.remove('show');
     clearWorld();
@@ -2114,7 +2255,7 @@
     appState = 'menu';
   }
 
-  document.querySelectorAll('[data-action="play"]').forEach(b => b.addEventListener('click', () => { buildCity(); startGame(); }));
+  document.querySelectorAll('[data-action="play"]').forEach(b => b.addEventListener('click', () => { initAudio();playSfx('ui');buildCity(); startGame(); }));
   document.getElementById('gun-store-close').addEventListener('click', closeGunStore);
   document.querySelectorAll('[data-gun-action]').forEach(b => b.addEventListener('click', () => buyGunStoreAction(b.dataset.gunAction)));
   document.querySelectorAll('[data-action="settings"]').forEach(b => b.addEventListener('click', () => {
@@ -2148,11 +2289,18 @@
     }else{e.target.value='';e.target.placeholder='INVALID ACCESS KEY';}
   });
   document.querySelectorAll('[data-mod]').forEach(b=>b.addEventListener('click',()=>toggleMod(b.dataset.mod)));
+  document.getElementById('audio-enabled').addEventListener('click',()=>{audioEnabled=!audioEnabled;initAudio();saveAudio();syncAudioUI();playSfx('ui');});
+  document.getElementById('audio-volume').addEventListener('input',e=>{audioVolume=clamp(Number(e.target.value)/100,0,1);initAudio();saveAudio();syncAudioUI();});
+  document.querySelectorAll('[data-mod-action]').forEach(b=>b.addEventListener('click',()=>runModAction(b.dataset.modAction)));
+  document.querySelectorAll('[data-teleport]').forEach(b=>b.addEventListener('click',()=>teleportToLocation(b.dataset.teleport)));
+  document.getElementById('mod-wanted').addEventListener('input',e=>{document.getElementById('mod-wanted-value').textContent=e.target.value;setWantedLevel(Number(e.target.value));});
+  document.querySelectorAll('[data-mod]').forEach(b=>b.addEventListener('click',()=>toggleMod(b.dataset.mod)));
   document.getElementById('mod-close').addEventListener('click',()=>{
     document.getElementById('mod-menu').classList.remove('show');
     if(appState==='modmenu'){appState='settings';document.getElementById('settings-menu').classList.add('show');}
   });
-  syncGraphicsUI();
+  syncGraphicsUI();syncAudioUI();
+  document.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>playSfx('ui')));
 
   // ============ MAIN LOOP ============
   let lastTime = 0;
@@ -2163,6 +2311,7 @@
     lastTime = ts;
     if (dt > 0.05) dt = 0.05;
     if (dt < 0) dt = 0;
+    if (modOptions.slowMotion) dt *= 0.35;
     if (document.hidden) return;
 
     recordFPS(dt);
@@ -2234,6 +2383,7 @@
       }
       updateParticles(dt);
       updateHudDynamic();
+      updateEngineAudio();
       drawMinimap();
     } else {
       updateParticles(dt);
