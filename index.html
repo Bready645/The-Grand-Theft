@@ -991,8 +991,10 @@
   }
 
   window.addEventListener('keydown', e => {
-    if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight','KeyE','KeyF','KeyY','KeyH','KeyG','KeyJ','KeyO','KeyL','KeyK','Semicolon','Digit1','Digit2','Digit3'].indexOf(e.code) >= 0) e.preventDefault();
-    if (!keys[e.code]) {
+    if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight','KeyE','KeyF','KeyY','KeyH','KeyG','KeyJ','KeyO','KeyL','KeyK','Semicolon','Digit1','Digit2','Digit3','KeyM'].indexOf(e.code)>=0)e.preventDefault();
+    if(!keys[e.code]){
+      if(e.code==='KeyM'&&running)toggleBigMap();
+      if(e.code==='Escape'&&bigMap.classList.contains('show'))toggleBigMap(false);
       if (e.code === 'KeyE' && running) for (const p of players) tryInteract(p);
       if (e.code === 'KeyF' && running) for (const p of players) if (p.onFoot) p.entity.gunArmed = !p.entity.gunArmed;
       if (e.code === 'Digit1' && running) for (const p of players) if (p.weapons.pistol) p.currentWeapon = 'pistol';
@@ -2139,6 +2141,46 @@
     else shopHint.classList.remove('show');
   }
 
+  const MAP_PLACES=[
+    {name:'Central Plaza',x:0,z:0,color:'#f2d27a'},
+    {name:'Central Medical Clinic',x:330,z:-330,color:'#7dff8f'},
+    {name:'Corner Cup Cafe',x:-330,z:330,color:'#ffa62b'},
+    {name:'City Arms & Outfitters',x:330,z:330,color:'#ffcf70'},
+    {name:'Grand City Stadium',x:770,z:-770,color:'#7ed9ff'},
+    {name:'International Airport',x:-770,z:770,color:'#7ed9ff'},
+    {name:'Eastside Freight Depot',x:770,z:770,color:'#c4a57a'},
+    {name:'City Hall',x:-770,z:-770,color:'#e8d2aa'}
+  ];
+  function mapWorldToCanvas(size,x,z){const scale=size/(totalCity+60);return [size/2+x*scale,size/2+z*scale];}
+  function drawPlayerArrow(ctx,x,y,angle,color,size){
+    ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.fillStyle=color;ctx.strokeStyle='#fff';ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(0,-size);ctx.lineTo(size*.72,size*.75);ctx.lineTo(0,size*.35);ctx.lineTo(-size*.72,size*.75);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
+  }
+  function drawBigMap(){
+    const ctx=bigMapCtx,size=bigMapCanvas.width,scale=size/(totalCity+60);
+    ctx.clearRect(0,0,size,size);ctx.fillStyle='#17252b';ctx.fillRect(0,0,size,size);
+    ctx.strokeStyle='#526168';ctx.lineWidth=4;
+    for(let i=0;i<=cityBlocks;i++){const p=(i/cityBlocks)*size;ctx.beginPath();ctx.moveTo(p,0);ctx.lineTo(p,size);ctx.stroke();ctx.beginPath();ctx.moveTo(0,p);ctx.lineTo(size,p);ctx.stroke();}
+    ctx.fillStyle='#303f45';
+    for(const b of buildings){const x=size/2+b.minX*scale,y=size/2+b.minZ*scale;ctx.fillRect(x,y,Math.max(2,b.w*scale),Math.max(2,b.d*scale));}
+    ctx.font='bold 12px Arial';ctx.textAlign='center';ctx.textBaseline='middle';
+    for(const place of MAP_PLACES){const [x,y]=mapWorldToCanvas(size,place.x,place.z);ctx.fillStyle=place.color;ctx.beginPath();ctx.arc(x,y,5,0,TAU);ctx.fill();ctx.fillText(place.name,x,y-13);}
+    if(waypoint){const [x,y]=mapWorldToCanvas(size,waypoint.x,waypoint.z);ctx.strokeStyle='#ffe27a';ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,11,0,TAU);ctx.stroke();ctx.fillStyle='#ffe27a';ctx.fillText('WAYPOINT',x,y-18);}
+    if(players.length){const p=players[0],pos=p.outsidePosition||p.entity,[x,y]=mapWorldToCanvas(size,pos.x,pos.z);drawPlayerArrow(ctx,x,y,p.entity.angle||0,'#42e8ff',9);}
+    ctx.fillStyle='#e6edf0';ctx.textAlign='left';ctx.font='bold 13px Arial';ctx.fillText('N ↑',16,22);
+  }
+  function setWaypointFromMap(clientX,clientY){
+    const r=bigMapCanvas.getBoundingClientRect(),nx=(clientX-r.left)/r.width,nz=(clientY-r.top)/r.height,worldScale=(totalCity+60)/bigMapCanvas.width;
+    waypoint={x:clamp((nx-.5)*bigMapCanvas.width*worldScale,-totalCity/2,totalCity/2),z:clamp((nz-.5)*bigMapCanvas.height*worldScale,-totalCity/2,totalCity/2)};
+    drawBigMap();playSfx('pickup');showNotification('WAYPOINT SET','good');
+  }
+  function toggleBigMap(force){
+    const show=typeof force==='boolean'?force:!bigMap.classList.contains('show');
+    bigMap.classList.toggle('show',show);bigMap.setAttribute('aria-hidden',String(!show));if(show)drawBigMap();
+  }
+  bigMapCanvas.addEventListener('click',e=>setWaypointFromMap(e.clientX,e.clientY));
+  document.getElementById('big-map-close').addEventListener('click',()=>toggleBigMap(false));
+  bigMap.addEventListener('click',e=>{if(e.target===bigMap)toggleBigMap(false);});
   function drawMinimap() {
     if (!minimap.classList.contains('show')) return;
     const size = minimap.width, scale = size / (totalCity + 60);
@@ -2151,6 +2193,8 @@
       const b = buildings[i];
       mmCtx.fillRect(cx + b.minX*scale, cy + b.minZ*scale, (b.maxX-b.minX)*scale, (b.maxZ-b.minZ)*scale);
     }
+    for(const place of MAP_PLACES){const [x,y]=mapWorldToCanvas(size,place.x,place.z);mmCtx.fillStyle=place.color;mmCtx.beginPath();mmCtx.arc(x,y,2.5,0,TAU);mmCtx.fill();}
+    if(waypoint){const [wx,wy]=mapWorldToCanvas(size,waypoint.x,waypoint.z);mmCtx.strokeStyle='#ffe27a';mmCtx.lineWidth=1.5;mmCtx.beginPath();mmCtx.arc(wx,wy,5,0,TAU);mmCtx.stroke();}
     for (const shop of shops) {
       mmCtx.fillStyle = shop.type === 'health' ? '#7dff8f' : shop.type === 'gun' ? '#ffcf70' : '#ffa62b';
       mmCtx.beginPath(); mmCtx.arc(cx + shop.x*scale, cy + shop.z*scale, 4, 0, TAU); mmCtx.fill();
@@ -2167,9 +2211,7 @@
     for (let i = 0; i < players.length; i++) {
       const p = players[i].entity;
       const mapPos = players[i].outsidePosition || p;
-      mmCtx.fillStyle = i === 0 ? '#38e8ff' : '#ff3ea5';
-      mmCtx.beginPath(); mmCtx.arc(cx + mapPos.x*scale, cy + mapPos.z*scale, 3.5, 0, TAU); mmCtx.fill();
-      mmCtx.strokeStyle = '#fff'; mmCtx.lineWidth = 0.8; mmCtx.stroke();
+      drawPlayerArrow(mmCtx,cx+mapPos.x*scale,cy+mapPos.z*scale,p.angle||0,i===0?'#38e8ff':'#ff3ea5',5);
     }
   }
 
