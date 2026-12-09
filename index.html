@@ -925,8 +925,6 @@
   // ============ PHYSICS ============
   function updateCarPhysics(car, input, dt) {
     const speed = Math.hypot(car.vx, car.vz);
-    const speedSteer = 1.0 - clamp(speed / 130, 0, 0.55);
-    const speed = Math.hypot(car.vx, car.vz);
     const speedFactor = clamp(speed / 92, 0, 1);
     const maxSteer = lerp(0.62, 0.13, speedFactor);
     const targetSteer = input.steer * maxSteer;
