@@ -481,13 +481,18 @@
         const kind=row[bx],style=lotStyles[kind]; if(!style)continue;
         const px=-totalCity/2+BLOCK_SIZE/2+bx*BLOCK_SIZE;
         const pz=-totalCity/2+BLOCK_SIZE/2+bz*BLOCK_SIZE;
-        if(Math.hypot(px,pz)<105||(Math.abs(px-385)<48&&Math.abs(pz+385)<48)||
-           (Math.abs(px+385)<48&&Math.abs(pz-385)<48))continue;
+        if(Math.hypot(px,pz)<105||
+           (Math.abs(px-330)<48&&Math.abs(pz+330)<48)||(Math.abs(px+330)<48&&Math.abs(pz-330)<48)||
+           (Math.abs(Math.abs(px)-770)<52&&Math.abs(Math.abs(pz)-770)<52))continue;
         addBuilding(px,pz,kind,style,null);
       }
     }
-    const health=addBuilding(385,-385,'healthShop',{w:52,d:46,h:18,hue:115,glassy:false},'health');
-    const weapon=addBuilding(-385,385,'weaponShop',{w:52,d:46,h:20,hue:24,glassy:false},'weapon');
+    const health=addBuilding(330,-330,'healthShop',{w:52,d:46,h:18,hue:115,glassy:false},'health');
+    const weapon=addBuilding(-330,330,'weaponShop',{w:52,d:46,h:20,hue:24,glassy:false},'weapon');
+    addBuilding(770,-770,'stadium',{w:96,d:88,h:20,hue:205,glassy:true},null);
+    addBuilding(-770,770,'airport',{w:96,d:72,h:24,hue:190,glassy:true},null);
+    addBuilding(770,770,'warehouse',{w:88,d:76,h:18,hue:42,glassy:false},null);
+    addBuilding(-770,-770,'cityHall',{w:82,d:78,h:52,hue:32,glassy:false},null);
     shops[0].x=health.cx; shops[0].z=health.cz; shops[0].building=health;
     shops[1].x=weapon.cx; shops[1].z=weapon.cz; shops[1].building=weapon;
     cityBuilt=true;
@@ -589,8 +594,8 @@
 
   let freeCars = [], cops = [], helis = [], bullets = [], copBullets = [], pedestrians = [];
   const shops = [
-    { type: 'health', x: 385, z: -385, radius: 9, buildingId: 'health-clinic', building: null },
-    { type: 'weapon', x: -385, z: 385, radius: 9, buildingId: 'weapon-store', building: null }
+    { type: 'health', x: 330, z: -330, radius: 9, buildingId: 'health-clinic', building: null },
+    { type: 'weapon', x: -330, z: 330, radius: 9, buildingId: 'weapon-store', building: null }
   ];
   let heat = 0;
   let hasCommittedCrime = false;
@@ -1537,13 +1542,27 @@
       gl.uniformMatrix4fv(solidLoc.uModel, false, _m);
       gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
     }
-    // Non-emissive entrance doors for every fixed building.
+    // Distinctive fixed landmarks: stadium roof ring, airport canopy, warehouse vents and civic tower.
     gl.uniform1f(solidLoc.uUseTexture,0.0);
+    for(const b of visible){
+      if(b.kind==='stadium'){
+        compose(_m,b.cx,b.h+0.6,b.cz,0,0,b.w*0.88,1.2,b.d*0.88);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,0.12,0.16,0.2);gl.uniform3f(solidLoc.uEmissive,0,0,0);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+        compose(_m,b.cx,b.h+2.2,b.cz,0,0,4,3,4);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,0.25,0.3,0.34);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+      } else if(b.kind==='airport'){
+        compose(_m,b.cx,b.h+0.7,b.cz,0,0,b.w*0.9,1.4,b.d*0.8);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,0.22,0.32,0.36);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+      } else if(b.kind==='warehouse'){
+        for(let k=-1;k<=1;k++){compose(_m,b.cx+k*18,b.h+1.2,b.cz,0,0,5,2.4,5);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,0.18,0.2,0.2);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);}
+      } else if(b.kind==='cityHall'){
+        compose(_m,b.cx,b.h+8,b.cz,0,0,18,16,18);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,0.36,0.31,0.24);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+        compose(_m,b.cx,b.h+18,b.cz,0,0,4,4,4);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,0.42,0.37,0.29);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+      }
+    }
+    // Non-emissive entrance doors for every fixed building.
     for(const b of visible){
       compose(_m,b.cx,2.0,b.maxZ+0.12,0,0,3.2,4.0,0.24);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);
       gl.uniform3f(solidLoc.uBaseColor,0.055,0.065,0.08);gl.uniform3f(solidLoc.uEmissive,0,0,0);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
       compose(_m,b.cx,4.25,b.maxZ+0.16,0,0,4.4,0.35,0.3);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);
-      gl.uniform3f(solidLoc.uBaseColor,b.shopType==='health'?[0.18,0.42,0.22]:b.shopType==='weapon'?[0.48,0.28,0.12]:[0.16,0.18,0.2]);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+      gl.uniform3fv(solidLoc.uBaseColor,b.shopType==='health'?[0.18,0.42,0.22]:b.shopType==='weapon'?[0.48,0.28,0.12]:[0.16,0.18,0.2]);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
     }
   }
   function drawWalls(vp, camPos) {
@@ -1725,7 +1744,7 @@
   function drawInteriorRoom(player,vp,camPos) {
     setSolidCommon(vp,camPos);bindCubeAttribs();gl.uniform1f(solidLoc.uUseTexture,0.0);
     const x=player.interiorX,b=player.insideBuilding;
-    const palettes={r:[[0.34,0.28,0.22],[0.22,0.19,0.16],[0.48,0.39,0.28]],c:[[0.28,0.22,0.18],[0.16,0.14,0.13],[0.42,0.31,0.20]],o:[[0.16,0.20,0.25],[0.09,0.12,0.16],[0.28,0.34,0.4]],i:[[0.25,0.23,0.18],[0.13,0.13,0.12],[0.34,0.30,0.22]],p:[[0.22,0.25,0.26],[0.12,0.14,0.15],[0.36,0.38,0.36]],healthShop:[[0.20,0.30,0.22],[0.10,0.16,0.12],[0.34,0.45,0.34]],weaponShop:[[0.28,0.22,0.17],[0.12,0.10,0.09],[0.43,0.30,0.18]]};
+    const palettes={r:[[0.34,0.28,0.22],[0.22,0.19,0.16],[0.48,0.39,0.28]],c:[[0.28,0.22,0.18],[0.16,0.14,0.13],[0.42,0.31,0.20]],o:[[0.16,0.20,0.25],[0.09,0.12,0.16],[0.28,0.34,0.4]],i:[[0.25,0.23,0.18],[0.13,0.13,0.12],[0.34,0.30,0.22]],p:[[0.22,0.25,0.26],[0.12,0.14,0.15],[0.36,0.38,0.36]],healthShop:[[0.20,0.30,0.22],[0.10,0.16,0.12],[0.34,0.45,0.34]],weaponShop:[[0.28,0.22,0.17],[0.12,0.10,0.09],[0.43,0.30,0.18]],stadium:[[0.20,0.24,0.29],[0.10,0.13,0.18],[0.32,0.36,0.42]],airport:[[0.18,0.26,0.3],[0.09,0.14,0.18],[0.34,0.4,0.44]],warehouse:[[0.25,0.23,0.19],[0.12,0.12,0.1],[0.34,0.3,0.24]],cityHall:[[0.3,0.27,0.22],[0.16,0.14,0.12],[0.4,0.36,0.3]]};
     const c=palettes[b.kind]||palettes.r;
     const box=(cx,cy,cz,w,h,d,color)=>{compose(_m,cx,cy,cz,0,0,w,h,d);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3fv(solidLoc.uBaseColor,color);gl.uniform3f(solidLoc.uEmissive,0,0,0);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);};
     box(x,-0.35,0,26,0.7,22,c[0]);box(x,2.5,-11,26,5,0.5,c[1]);
