@@ -147,21 +147,22 @@
   "use strict";
 
   // ============ CONSTANTS ============
-  const BLOCK_SIZE = 80;
-  const cityBlocks = 11;
+  // Fixed, authored city layout; the world geometry never changes between sessions.
+  const BLOCK_SIZE = 100;
+  const cityBlocks = 17;
   const totalCity = cityBlocks * BLOCK_SIZE;
   const CAR_R = 2.2;
   const PERSON_R = 0.8;
   const CATCH_DIST = 6.0;
-  const ACCEL = 70, BRAKE = 150, MAX_SPEED = 80, MAX_REVERSE = 26;
+  const ACCEL = 82, BRAKE = 185, MAX_SPEED = 94, MAX_REVERSE = 30;
   const WALK_MAX = 12, WALK_ACCEL = 55, WALK_TURN = 16;
   const TAU = Math.PI * 2;
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   const lerp = (a, b, t) => a + (b - a) * t;
   const rand = (a, b) => a + Math.random() * (b - a);
 
-  const CAM = { distance: 12, height: 6.5, lookAhead: 8, lookHeight: 1.5, posSmooth: 6.0, lookSmooth: 7.5 };
-  const MOUSE_SENS = 0.0028;
+  const CAM = { distance: 10.5, height: 5.2, lookAhead: 6.5, lookHeight: 1.7, posSmooth: 10.0, lookSmooth: 11.5 };
+  const MOUSE_SENS = 0.0022;
 
   const WEAPONS = {
     pistol: { name: 'PISTOL', cooldown: 0.35, pellets: 1, spread: 0, damage: 1, range: 50 },
@@ -421,25 +422,50 @@
   const facadeTexes = [makeFacade(210, true), makeFacade(280, true), makeFacade(30, false), makeFacade(0, false), makeFacade(190, true), makeFacade(45, false)];
 
   // ============ WORLD ============
+  // Fixed authored lot plan: r residential, c commercial, o office,
+  // i industrial, p public/civic, . open lot/road. No random building placement.
+  const CITY_PLAN = [
+    "i..i..r..r..i..i..",
+    ".r..r..c..c..r..r.",
+    "r..o..r..r..o..r..",
+    "..c..r..p..r..c...",
+    "o..r..i..r..i..r.o",
+    ".r..c..r..r..c..r.",
+    "r..i..r..o..r..i..r",
+    "..r..c.......c..r..",
+    "o..r...p...r...r..o",
+    "..r..c.......c..r..",
+    "r..i..r..o..r..i..r",
+    ".r..c..r..r..c..r.",
+    "o..r..i..r..i..r.o",
+    "..c..r..p..r..c...",
+    "r..o..r..r..o..r..",
+    ".r..r..c..c..r..r.",
+    "i..i..r..r..i..i.."
+  ];
+  const lotStyles = {
+    r: { w: 34, d: 34, h: 13, tex: 2 },
+    c: { w: 42, d: 38, h: 19, tex: 3 },
+    o: { w: 48, d: 44, h: 62, tex: 0 },
+    i: { w: 54, d: 48, h: 16, tex: 5 },
+    p: { w: 46, d: 42, h: 25, tex: 4 }
+  };
   const buildings = [];
   function buildCity() {
     buildings.length = 0;
-    for (let bz = 0; bz < cityBlocks; bz++) for (let bx = 0; bx < cityBlocks; bx++) {
-      const centerX = -totalCity/2 + BLOCK_SIZE/2 + bx*BLOCK_SIZE;
-      const centerZ = -totalCity/2 + BLOCK_SIZE/2 + bz*BLOCK_SIZE;
-      if (Math.hypot(centerX, centerZ) < 60) continue;
-      const numBuildings = Math.random() < 0.4 ? 2 : 1;
-      for (let k = 0; k < numBuildings; k++) {
-        const bw = rand(14, 26), bd = rand(14, 26), bh = rand(6, 34);
-        const ox = numBuildings === 2 ? (k === 0 ? -10 : 10) : 0;
-        const oz = rand(-4, 4);
-        const px = centerX + ox + rand(-2, 2), pz = centerZ + oz + rand(-2, 2);
-        buildings.push({
-          cx: px, cz: pz, w: bw, d: bd, h: bh,
-          minX: px - bw/2, maxX: px + bw/2, minZ: pz - bd/2, maxZ: pz + bd/2,
-          texIndex: Math.floor(Math.random() * facadeTexes.length),
-          edgeColor: Math.random() < 0.5 ? [0.22, 0.55, 1.0] : [1.0, 0.4, 0.7]
-        });
+    for (let bz = 0; bz < CITY_PLAN.length; bz++) {
+      const row = CITY_PLAN[bz];
+      for (let bx = 0; bx < row.length; bx++) {
+        const kind = row[bx], style = lotStyles[kind];
+        if (!style) continue;
+        const px = -totalCity/2 + BLOCK_SIZE/2 + bx*BLOCK_SIZE;
+        const pz = -totalCity/2 + BLOCK_SIZE/2 + bz*BLOCK_SIZE;
+        // Keep the start plaza and fixed service lots clear.
+        if (Math.hypot(px,pz)<78 || (Math.abs(px-250)<42&&Math.abs(pz+250)<42) ||
+            (Math.abs(px+250)<42&&Math.abs(pz-250)<42)) continue;
+        buildings.push({cx:px,cz:pz,w:style.w,d:style.d,h:style.h,
+          minX:px-style.w/2,maxX:px+style.w/2,minZ:pz-style.d/2,maxZ:pz+style.d/2,
+          texIndex:style.tex,kind,edgeColor:[0,0,0]});
       }
     }
   }
@@ -543,8 +569,8 @@
 
   let freeCars = [], cops = [], helis = [], bullets = [], copBullets = [], pedestrians = [];
   const shops = [
-    { type: 'health', x: 160, z: -160, radius: 6 },
-    { type: 'weapon', x: -160, z: 160, radius: 6 }
+    { type: 'health', x: 250, z: -250, radius: 9, buildingId: 'health-clinic' },
+    { type: 'weapon', x: -250, z: 250, radius: 9, buildingId: 'weapon-store' }
   ];
   let heat = 0;
   let hasCommittedCrime = false;
@@ -885,8 +911,8 @@
   function updateCarPhysics(car, input, dt) {
     const speed = Math.hypot(car.vx, car.vz);
     const speedSteer = 1.0 - clamp(speed / 130, 0, 0.55);
-    const targetSteer = input.steer * 0.55 * speedSteer;
-    car.steerAngle += (targetSteer - car.steerAngle) * Math.min(1, dt * 12);
+    const targetSteer = input.steer * 0.68 * speedSteer;
+    car.steerAngle += (targetSteer - car.steerAngle) * (1 - Math.exp(-dt * 9));
     const fx = Math.cos(car.angle), fz = Math.sin(car.angle);
     const rx = -fz, rz = fx;
     let vF = car.vx * fx + car.vz * fz, vL = car.vx * rx + car.vz * rz;
@@ -897,17 +923,18 @@
     const safeVF = Math.max(Math.abs(vF), 5);
     const frontSlip = Math.atan2(vL, safeVF) - car.steerAngle * 0.6;
     const rearSlip = Math.atan2(vL, safeVF);
-    const frontLat = clamp(-frontSlip * 55, -34, 34);
-    const rearLat = clamp(-rearSlip * 55, -34, 34);
+    const frontLat = clamp(-frontSlip * 72, -42, 42);
+    const rearLat = clamp(-rearSlip * 72, -42, 42);
     const rearGripUse = clamp(Math.abs(rearSlip) / 0.35, 0, 1);
     driveF *= (1 - rearGripUse * 0.55);
     const rearMul = input.handbrake ? 0.28 : 1.0;
     vF += driveF * dt;
     vL += (frontLat + rearLat * rearMul) * dt;
-    const gripDamp = input.handbrake ? 1.3 : 4.5;
+    const gripDamp = input.handbrake ? 1.15 : 9.0;
     vL *= Math.exp(-gripDamp * dt * 0.3);
-    const yaw = (frontLat * Math.cos(car.steerAngle) - rearLat * rearMul) * 0.045;
-    car.angle += yaw * dt * Math.sign(vF || 1);
+    const yaw = (frontLat * Math.cos(car.steerAngle) - rearLat * rearMul) * 0.035;
+    const steeringYaw = input.steer * (0.18 + Math.min(Math.abs(vF), 55) * 0.012) * (input.handbrake ? 1.35 : 1);
+    car.angle += (yaw + steeringYaw) * dt * Math.sign(vF || 1);
     vF = clamp(vF, -MAX_REVERSE, MAX_SPEED);
     vF *= Math.exp(-0.08 * dt);
     const nfx = Math.cos(car.angle), nfz = Math.sin(car.angle);
@@ -1377,7 +1404,16 @@
     }
     const actualHeight = height + camPitch * 6;
     const fx = Math.cos(camYaw), fz = Math.sin(camYaw);
-    const desiredPos = [entity.x - fx * dist, actualHeight, entity.z - fz * dist];
+    let desiredPos = [entity.x - fx * dist, actualHeight, entity.z - fz * dist];
+    // Shorten the boom when a wall/building would otherwise obstruct the view.
+    for (let i=1;i<=16;i++) {
+      const t=i/16, sx=lerp(entity.x,desiredPos[0],t), sz=lerp(entity.z,desiredPos[2],t);
+      if (pointInBuilding(sx,sz,0.8)) {
+        const safeT=Math.max(0.12,t-0.09);
+        desiredPos=[lerp(entity.x,desiredPos[0],safeT),actualHeight,lerp(entity.z,desiredPos[2],safeT)];
+        break;
+      }
+    }
     const lookDist = CAM.lookAhead * lookMult;
     const desiredLook = [entity.x + fx * lookDist, CAM.lookHeight, entity.z + fz * lookDist];
     if (!rig.init) { rig.pos = desiredPos.slice(); rig.look = desiredLook.slice(); rig.init = true; }
@@ -1480,7 +1516,7 @@
   function drawBuildings(vp, camPos) {
     setSolidCommon(vp, camPos); bindCubeAttribs();
     gl.uniform3f(solidLoc.uBaseColor, 1, 1, 1);
-    gl.uniform3f(solidLoc.uEmissive, 0.02, 0.03, 0.06);
+    gl.uniform3f(solidLoc.uEmissive, 0.0, 0.0, 0.0);
     gl.uniform1f(solidLoc.uUseTexture, 1.0);
     const camX = camPos[0], camZ = camPos[2];
     const visible = [];
@@ -1496,20 +1532,8 @@
       gl.uniformMatrix4fv(solidLoc.uModel, false, _m);
       gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
     }
-    gl.useProgram(lineProg);
-    gl.uniformMatrix4fv(lineLoc.uVP, false, vp);
-    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE); gl.depthMask(false);
-    gl.bindBuffer(gl.ARRAY_BUFFER, wireBuf); gl.enableVertexAttribArray(lineLoc.aPos); gl.vertexAttribPointer(lineLoc.aPos, 3, gl.FLOAT, false, 0, 0);
-    for (let i = 0; i < visible.length; i++) {
-      const b = visible[i];
-      const dx = b.cx - camX, dz = b.cz - camZ;
-      if (dx*dx + dz*dz > 150*150) continue;
-      compose(_m, b.cx, b.h/2, b.cz, 0, 0, b.w*1.005, b.h*1.005, b.d*1.005);
-      gl.uniformMatrix4fv(lineLoc.uModel, false, _m);
-      gl.uniform4f(lineLoc.uColor, b.edgeColor[0], b.edgeColor[1], b.edgeColor[2], 0.7);
-      gl.drawArrays(gl.LINES, 0, 24);
-    }
-    gl.depthMask(true); gl.disable(gl.BLEND);
+    // No emissive outline pass: building edges are clean and unlit.
+
   }
   function drawWalls(vp, camPos) {
     setSolidCommon(vp, camPos); bindCubeAttribs();
@@ -1846,7 +1870,7 @@
   const loadingStages = [
     { msg: 'Booting engine...', t: 250 },
     { msg: 'Compiling shaders...', t: 400 },
-    { msg: 'Generating city map...', t: 450 },
+    { msg: 'Loading handcrafted city map...', t: 450 },
     { msg: 'Baking textures...', t: 350 },
     { msg: 'Populating world...', t: 300 },
     { msg: 'Starting up...', t: 250 }
