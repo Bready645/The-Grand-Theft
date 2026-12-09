@@ -733,8 +733,7 @@
   }
   function addBuilding(px,pz,kind,style,shopType) {
     const index=buildings.length,baseName=shopType==='health'?'Central Medical Clinic':shopType==='cafe'?'Corner Cup Cafe':shopType==='gun'?'City Arms & Outfitters':kind==='stadium'?'Grand City Stadium':kind==='airport'?'International Airport':kind==='warehouse'?'Eastside Freight Depot':kind==='cityHall'?'City Hall':kind==='o'?'Meridian Tower':kind==='i'?'Foundry Works':kind==='p'?'Civic Centre':kind==='c'?'Market House':'Oakwood Residences';
-    const index=buildings.length,baseName=shopType==='health'?'Central Medical Clinic':shopType==='cafe'?'Corner Cup Cafe':shopType==='gun'?'City Arms & Outfitters':kind==='stadium'?'Grand City Stadium':kind==='airport'?'International Airport':kind==='warehouse'?'Eastside Freight Depot':kind==='cityHall'?'City Hall':kind==='o'?'Meridian Tower':kind==='i'?'Foundry Works':kind==='p'?'Civic Centre':kind==='c'?'Market House':'Oakwood Residences';
-    const b={cx:px,cz:pz,w:style.w,d:style.d,h:style.h,kind,shopType:shopType||null,name:baseName+(['stadium','airport','warehouse','cityHall'].includes(kind)||shopType?'':' '+String(index+1).padStart(2,'0')),name:baseName+(['stadium','airport','warehouse','cityHall'].includes(kind)||shopType?'':' '+String(index+1).padStart(2,'0')),
+    const b={cx:px,cz:pz,w:style.w,d:style.d,h:style.h,kind,shopType:shopType||null,name:baseName+(['stadium','airport','warehouse','cityHall'].includes(kind)||shopType?'':' '+String(index+1).padStart(2,'0')),
       minX:px-style.w/2,maxX:px+style.w/2,minZ:pz-style.d/2,maxZ:pz+style.d/2,edgeColor:[0,0,0]};
     b.tex=makeFacade(style.hue,!!style.glassy,((buildings.length+1)*2654435761)>>>0);
     buildings.push(b); return b;
