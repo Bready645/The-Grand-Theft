@@ -727,6 +727,11 @@
   };
   const buildings=[];
   let cityBuilt=false;
+  function makeBuildingSign(name,shopType){
+    const c=makeCanvas(256),g=c.getContext('2d');g.fillStyle='#111c26';g.fillRect(0,0,256,64);
+    g.fillStyle=shopType==='health'?'#73d88b':shopType==='cafe'?'#e6a45c':shopType==='gun'?'#d5b76c':'#d6e1e9';g.fillRect(0,0,5,64);
+    g.font='bold 18px Arial';g.textAlign='center';g.textBaseline='middle';g.fillText(name.toUpperCase().slice(0,25),132,32);return createTexFromCanvas(c,false);
+  }
   function addBuilding(px,pz,kind,style,shopType) {
     const index=buildings.length,baseName=shopType==='health'?'Central Medical Clinic':shopType==='cafe'?'Corner Cup Cafe':shopType==='gun'?'City Arms & Outfitters':kind==='stadium'?'Grand City Stadium':kind==='airport'?'International Airport':kind==='warehouse'?'Eastside Freight Depot':kind==='cityHall'?'City Hall':kind==='o'?'Meridian Tower':kind==='i'?'Foundry Works':kind==='p'?'Civic Centre':kind==='c'?'Market House':'Oakwood Residences';
     const b={cx:px,cz:pz,w:style.w,d:style.d,h:style.h,kind,shopType:shopType||null,name:baseName+(['stadium','airport','warehouse','cityHall'].includes(kind)||shopType?'':' '+String(index+1).padStart(2,'0')),
@@ -1361,10 +1366,11 @@
     }, 15000);
   }
 
-  function collideBuildings(e, radius) {
-    radius = radius || (e.type === 'person' ? PERSON_R : CAR_R);
-    for (let i = 0; i < buildings.length; i++) {
-      const b = buildings[i];
+  function collideBuildings(e,radius){
+    radius=radius||(e.type==='person'?PERSON_R:CAR_R);
+    for(let i=0;i<buildings.length;i++){
+      const b=buildings[i];
+      if(e.type==='person'&&Math.abs(e.x-b.cx)<2.7&&e.z>b.maxZ-2.4&&e.z<b.maxZ+radius+.4)continue;
       const cx = clamp(e.x, b.minX, b.maxX), cz = clamp(e.z, b.minZ, b.maxZ);
       const dx = e.x - cx, dz = e.z - cz;
       const d2 = dx*dx + dz*dz;
@@ -1844,59 +1850,49 @@
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,cityTex);currentTex=cityTex;
     gl.drawElements(gl.TRIANGLES,terrainIndices.length,gl.UNSIGNED_SHORT,0);
   }
-  function drawBuildings(vp, camPos) {
-    setSolidCommon(vp, camPos); bindCubeAttribs();
-    gl.uniform3f(solidLoc.uBaseColor, 1, 1, 1);
-    gl.uniform3f(solidLoc.uEmissive, 0.0, 0.0, 0.0);
-    gl.uniform1f(solidLoc.uUseTexture, 1.0);
-    const camX = camPos[0], camZ = camPos[2];
-    const visible = [];
-    for (let i = 0; i < buildings.length; i++) {
-      const b = buildings[i];
-      if (!aabbVisible(b.minX, 0, b.minZ, b.maxX, b.h, b.maxZ)) continue;
-      const dx = b.cx - camX, dz = b.cz - camZ;
-      if (dx*dx + dz*dz > 300*300) continue;
-      visible.push(b);
-      const tex = b.tex;
-      if (currentTex !== tex) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); currentTex = tex; }
-      const groundY=terrainHeight(b.cx,b.cz);
-      compose(_m,b.cx,groundY+b.h/2,b.cz,0,0,b.w,b.h,b.d);
-      gl.uniformMatrix4fv(solidLoc.uModel, false, _m);
-      gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
-    }
-    // Distinctive fixed landmarks, placed at each lot's elevation.
-    gl.uniform1f(solidLoc.uUseTexture,0.0);
-    for(const b of visible){
-      const groundY=terrainHeight(b.cx,b.cz);
-      if(b.kind==='stadium'){
-        compose(_m,b.cx,groundY+b.h+0.6,b.cz,0,0,b.w*0.88,1.2,b.d*0.88);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,0.12,0.16,0.2);gl.uniform3f(solidLoc.uEmissive,0,0,0);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
-        compose(_m,b.cx,groundY+b.h+2.2,b.cz,0,0,4,3,4);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,0.25,0.3,0.34);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
-      } else if(b.kind==='airport'){
-        compose(_m,b.cx,groundY+b.h+0.7,b.cz,0,0,b.w*0.9,1.4,b.d*0.8);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,0.22,0.32,0.36);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
-      } else if(b.kind==='warehouse'){
-        for(let k=-1;k<=1;k++){compose(_m,b.cx+k*18,groundY+b.h+1.2,b.cz,0,0,5,2.4,5);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,0.18,0.2,0.2);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);}
-      } else if(b.kind==='cityHall'){
-        compose(_m,b.cx,groundY+b.h+8,b.cz,0,0,18,16,18);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,0.36,0.31,0.24);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
-        compose(_m,b.cx,groundY+b.h+18,b.cz,0,0,4,4,4);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,0.42,0.37,0.29);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+  function drawBuildings(vp,camPos){
+    setSolidCommon(vp,camPos);bindCubeAttribs();gl.uniform3f(solidLoc.uBaseColor,1,1,1);gl.uniform3f(solidLoc.uEmissive,0,0,0);gl.uniform1f(solidLoc.uUseTexture,1);
+    const visible=[];
+    for(const b of buildings){
+      if(!aabbVisible(b.minX,0,b.minZ,b.maxX,b.h,b.maxZ)||(b.cx-camPos[0])**2+(b.cz-camPos[2])**2>340*340)continue;
+      visible.push(b);if(currentTex!==b.tex){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,b.tex);currentTex=b.tex;}
+      const gy=terrainHeight(b.cx,b.cz),t=1.4,doorW=5.4,doorH=4.8,frontZ=b.maxZ-t/2;
+      const part=(x,y,z,w,h,d)=>{compose(_m,x,y,z,0,0,w,h,d);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);};
+      const leftW=(b.w-doorW)/2;
+      part(b.minX+leftW/2,gy+b.h/2,frontZ,leftW,b.h,t);
+      part(b.maxX-leftW/2,gy+b.h/2,frontZ,leftW,b.h,t);
+      if(b.h>doorH)part(b.cx,gy+(b.h+doorH)/2,frontZ,doorW,b.h-doorH,t);
+      part(b.cx,gy+b.h/2,b.minZ+t/2,b.w,b.h,t);
+      part(b.minX+t/2,gy+b.h/2,b.cz,t,b.h,b.d);
+      part(b.maxX-t/2,gy+b.h/2,b.cz,t,b.h,b.d);
+      gl.uniform1f(solidLoc.uUseTexture,0);gl.uniform3f(solidLoc.uBaseColor,b.shopType?[.28,.27,.23]:[.22,.24,.25]);
+      part(b.cx,gy+.12,b.cz,b.w-2,.24,b.d-2);
+      gl.uniform1f(solidLoc.uUseTexture,1);gl.uniform3f(solidLoc.uBaseColor,1,1,1);
+      if(b.shopType){
+        part(b.cx,gy+1.15,b.cz-5,b.w*.58,1.1,1.4);
+        part(b.minX+3,gy+2.6,b.cz,1.2,5,b.d*.55);
+        if(b.shopType==='gun')part(b.maxX-3,gy+2.6,b.cz,1.2,5,b.d*.55);
       }
+      if(!b.signTex)b.signTex=makeBuildingSign(b.name,b.shopType);
+      if(currentTex!==b.signTex){gl.bindTexture(gl.TEXTURE_2D,b.signTex);currentTex=b.signTex;}
+      part(b.cx,gy+5.8,b.maxZ+.04,Math.min(b.w-4,25),2.2,.22);
+      gl.uniform1f(solidLoc.uUseTexture,0);
     }
-    // Raised concrete sidewalks wrap each block; the front entrance stays open.
-    gl.uniform1f(solidLoc.uUseTexture,0);gl.uniform3f(solidLoc.uBaseColor,0.34,0.35,0.37);gl.uniform3f(solidLoc.uEmissive,0,0,0);
+    gl.uniform1f(solidLoc.uUseTexture,0);
     for(const b of visible){
-      const y=terrainHeight(b.cx,b.cz)+0.16,sw=3.2,gap=3.4,sideW=Math.max(1,(b.w-gap)/2);
-      compose(_m,b.minX+sideW/2,y,b.maxZ+4.8,0,0,sideW,0.28,sw);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
-      compose(_m,b.maxX-sideW/2,y,b.maxZ+4.8,0,0,sideW,0.28,sw);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
-      compose(_m,b.cx,y,b.minZ-4.8,0,0,b.w+sw*2,0.28,sw);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
-      compose(_m,b.minX-4.8,y,b.cz,0,0,sw,0.28,b.d+sw*2);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
-      compose(_m,b.maxX+4.8,y,b.cz,0,0,sw,0.28,b.d+sw*2);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+      const gy=terrainHeight(b.cx,b.cz);
+      if(b.kind==='stadium'){compose(_m,b.cx,gy+b.h+.8,b.cz,0,0,b.w*.88,1.6,b.d*.88);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,.12,.16,.2);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);}
+      else if(b.kind==='airport'){compose(_m,b.cx,gy+b.h+.7,b.cz,0,0,b.w*.9,1.4,b.d*.8);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,.22,.32,.36);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);}
+      else if(b.kind==='warehouse'){for(let k=-1;k<=1;k++){compose(_m,b.cx+k*18,gy+b.h+1.2,b.cz,0,0,5,2.4,5);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,.18,.2,.2);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);}}
+      else if(b.kind==='cityHall'){compose(_m,b.cx,gy+b.h+8,b.cz,0,0,18,16,18);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.uniform3f(solidLoc.uBaseColor,.36,.31,.24);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);}
     }
-    // Non-emissive entrance doors for every fixed building.
-    for(const b of visible){
-      const y=terrainHeight(b.cx,b.cz);
-      compose(_m,b.cx,y+2.0,b.maxZ+0.12,0,0,3.2,4.0,0.24);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);
-      gl.uniform3f(solidLoc.uBaseColor,0.055,0.065,0.08);gl.uniform3f(solidLoc.uEmissive,0,0,0);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
-      compose(_m,b.cx,y+4.25,b.maxZ+0.16,0,0,4.4,0.35,0.3);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);
-      gl.uniform3fv(solidLoc.uBaseColor,b.shopType==='health'?[0.18,0.42,0.22]:b.shopType==='cafe'?[0.48,0.28,0.12]:[0.16,0.18,0.2]);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+    gl.uniform3f(solidLoc.uBaseColor,.34,.35,.37);
+    for(const b of visible){const y=terrainHeight(b.cx,b.cz)+.16,sw=3.2,gap=5.8,w=Math.max(1,(b.w-gap)/2);
+      compose(_m,b.minX+w/2,y,b.maxZ+4.8,0,0,w,.28,sw);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+      compose(_m,b.maxX-w/2,y,b.maxZ+4.8,0,0,w,.28,sw);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+      compose(_m,b.cx,y,b.minZ-4.8,0,0,b.w+sw*2,.28,sw);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+      compose(_m,b.minX-4.8,y,b.cz,0,0,sw,.28,b.d+sw*2);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+      compose(_m,b.maxX+4.8,y,b.cz,0,0,sw,.28,b.d+sw*2);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
     }
   }
   function drawWalls(vp, camPos) {
