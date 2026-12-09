@@ -1829,7 +1829,7 @@
     gl.enableVertexAttribArray(solidLoc.aPos);gl.vertexAttribPointer(solidLoc.aPos,3,gl.FLOAT,false,32,0);
     gl.enableVertexAttribArray(solidLoc.aNormal);gl.vertexAttribPointer(solidLoc.aNormal,3,gl.FLOAT,false,32,12);
     gl.enableVertexAttribArray(solidLoc.aUV);gl.vertexAttribPointer(solidLoc.aUV,2,gl.FLOAT,false,32,24);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,terrainIdxBuf);gl.uniformMatrix4fv(solidLoc.uModel,false,mat4());
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,terrainIdxBuf);compose(_m,0,0,0,0,0,1,1,1);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);
     gl.uniform3f(solidLoc.uBaseColor,1,1,1);gl.uniform3f(solidLoc.uEmissive,0.01,0.01,0.015);gl.uniform1f(solidLoc.uUseTexture,1);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,cityTex);currentTex=cityTex;
     gl.drawElements(gl.TRIANGLES,terrainIndices.length,gl.UNSIGNED_SHORT,0);
