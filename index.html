@@ -850,6 +850,10 @@
   }
 
   const players = [];
+  const GARAGE_KEY='tgt_garage_v1';
+  function loadGarage(){try{const data=JSON.parse(localStorage.getItem(GARAGE_KEY)||'[]');return Array.isArray(data)?data.filter(id=>VEHICLE_CATALOG.some(v=>v.id===id)):[];}catch(e){return [];}}
+  let ownedGarage=loadGarage();
+  function saveGarage(){try{localStorage.setItem(GARAGE_KEY,JSON.stringify(ownedGarage));}catch(e){console.warn('Garage save unavailable:',e);}}
   const SAVE_KEY = 'tgt_save_v1';
   function loadSaveProfiles() {
     try {
@@ -1223,7 +1227,7 @@
     const price=vehiclePrice(v);if(p.money<price){showNotification('NOT ENOUGH MONEY','bad');return;}
     const b=buildings.find(x=>x.shopType==='dealership');const count=freeCars.filter(c=>c.vehicleClass===v.id).length;
     const x=b.cx+(count%3-1)*7,z=b.maxZ+12+Math.floor(count/3)*7;
-    p.money-=price;freeCars.push(makeCar({type:'parked',vehicleClass:v.id,bodyColor:v.color,accentColor:[.5,.62,.78],size:v.size,x,z,angle:Math.PI/2}));
+    p.money-=price;ownedGarage.push(v.id);saveGarage();freeCars.push(makeCar({type:'parked',vehicleClass:v.id,bodyColor:v.color,accentColor:[.5,.62,.78],size:v.size,x,z,angle:Math.PI/2}));
     saveGame();updateMoneyHud();document.getElementById('dealer-balance').textContent=String.fromCharCode(36)+p.money.toLocaleString();
     showNotification(v.name.toUpperCase()+' DELIVERED','good');playSfx('pickup');
   }
@@ -2355,6 +2359,8 @@
     players.push(makePlayer(sp1.x, sp1.z));
     if (splitScreen) { const sp2 = findSpawn(); players.push(makePlayer(sp2.x, sp2.z)); }
     for(let i=0;i<VEHICLE_CATALOG.length;i++){const sp=findVehicleSpawn(),style=VEHICLE_CATALOG[i%VEHICLE_CATALOG.length];freeCars.push(makeCar({type:'parked',vehicleClass:style.id,bodyColor:style.color,accentColor:[.4,.6,.9],size:style.size,x:sp.x,z:sp.z,angle:Math.random()*TAU}));}
+    const dealerLot=buildings.find(b=>b.shopType==='dealership');
+    for(let i=0;i<ownedGarage.length;i++){const style=VEHICLE_CATALOG.find(v=>v.id===ownedGarage[i]);if(!style)continue;const col=i%4,row=Math.floor(i/4);freeCars.push(makeCar({type:'parked',vehicleClass:style.id,bodyColor:style.color,accentColor:[.5,.62,.78],size:style.size,x:dealerLot.cx-14+col*9,z:dealerLot.maxZ+13+row*9,angle:Math.PI/2}));}
     spawnPedestrians(30);
     running = true; gameOver = false; elapsed = 0;
     hud.classList.add('show');
