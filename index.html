@@ -31,6 +31,12 @@
   #p2-tag { right: 22px; color: #ffb0d4; text-shadow: 0 0 12px #ff3ea5; }
   #minimap { position: fixed; bottom: 18px; right: 18px; width: 150px; height: 150px; border: 1.5px solid rgba(56,232,255,.5); border-radius: 8px; background: rgba(5,8,20,.75); box-shadow: 0 0 22px rgba(56,232,255,.2); z-index: 5; opacity: 0; transition: opacity .35s; pointer-events: none; }
   #minimap.show { opacity: 1; }
+  #big-map{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;background:rgba(3,6,13,.88);backdrop-filter:blur(5px);padding:20px}
+  #big-map.show{display:flex}#big-map-panel{width:min(94vw,850px);max-height:94vh;background:#101722;border:1px solid #526779;border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:10px;box-shadow:0 18px 70px #000a}
+  #big-map-head{display:flex;justify-content:space-between;align-items:center;color:#eaf4fa;font-weight:900;letter-spacing:.16em}
+  #big-map-canvas{width:min(76vh,78vw,680px);height:min(76vh,78vw,680px);max-width:100%;align-self:center;background:#101b20;border:1px solid #3c5360;cursor:crosshair;touch-action:manipulation}
+  #big-map-help{color:#aab9c5;font-size:12px;text-align:center;letter-spacing:.08em}
+  #big-map-close{background:#273848;color:#fff;border:1px solid #617587;border-radius:6px;padding:8px 14px;font-weight:800;cursor:pointer}
   #crosshair { position: fixed; left: 50%; top: 50%; width: 20px; height: 20px; margin: -10px 0 0 -10px; pointer-events: none; z-index: 7; display: none; }
   #crosshair::before, #crosshair::after { content: ''; position: absolute; background: #ff3b5c; box-shadow: 0 0 8px #ff3b5c; }
   #crosshair::before { left: 50%; top: 0; width: 2px; height: 100%; margin-left: -1px; }
@@ -150,6 +156,7 @@
 </div></div>
 
 <canvas id="minimap" width="150" height="150"></canvas>
+<div id="big-map" aria-hidden="true"><div id="big-map-panel"><div id="big-map-head"><span>CITY MAP</span><button id="big-map-close" type="button">CLOSE · M</button></div><canvas id="big-map-canvas" width="720" height="720"></canvas><div id="big-map-help">CLICK ANYWHERE TO SET A WAYPOINT · PRESS M OR ESC TO CLOSE</div></div></div>
 <div id="crosshair"></div>
 <div id="p1-tag">P1</div>
 <div id="p2-tag">P2</div>
@@ -242,7 +249,8 @@
   const CAR_R = 2.2;
   const PERSON_R = 0.8;
   const CATCH_DIST = 6.0;
-  const ACCEL = 82, BRAKE = 185, MAX_SPEED = 94, MAX_REVERSE = 30;
+  const ACCEL=82,BRAKE=185,MAX_SPEED=94,MAX_REVERSE=42;
+  const VEHICLE_CATALOG=[{id:'compact',name:'Compact',size:[2,.62,3.7],color:[.26,.43,.52]},{id:'sedan',name:'Sedan',size:[2.2,.72,4.5],color:[.18,.28,.38]},{id:'hatchback',name:'Hatchback',size:[2,.68,3.9],color:[.18,.48,.35]},{id:'coupe',name:'Coupe',size:[2.1,.62,4.2],color:[.52,.2,.17]},{id:'sports',name:'Sports Car',size:[2.1,.58,4.3],color:[.82,.1,.12]},{id:'supercar',name:'Supercar',size:[2.15,.48,4.6],color:[.9,.48,.08]},{id:'hypercar',name:'Hypercar',size:[2.2,.42,4.8],color:[.18,.22,.28]},{id:'muscle',name:'Muscle Car',size:[2.3,.68,4.8],color:[.42,.12,.1]},{id:'suv',name:'SUV',size:[2.5,1,4.8],color:[.12,.22,.34]},{id:'offroad',name:'Off-Roader',size:[2.55,1.05,4.6],color:[.32,.35,.2]},{id:'pickup',name:'Pickup',size:[2.45,.85,5],color:[.34,.25,.16]},{id:'van',name:'Van',size:[2.45,1.15,5.2],color:[.72,.72,.68]},{id:'delivery',name:'Delivery Van',size:[2.5,1.2,5.5],color:[.78,.68,.36]},{id:'bus',name:'City Bus',size:[2.8,1.55,8],color:[.16,.38,.48]},{id:'truck',name:'Box Truck',size:[2.8,1.35,7],color:[.35,.38,.4]},{id:'motorcycle',name:'Motorcycle',size:[.75,.55,2.25],color:[.16,.18,.2]},{id:'scooter',name:'Scooter',size:[.65,.48,1.9],color:[.82,.65,.12]},{id:'dirtbike',name:'Dirt Bike',size:[.72,.58,2.3],color:[.72,.22,.08]},{id:'bicycle',name:'Bicycle',size:[.48,.42,1.9],color:[.12,.38,.28]},{id:'taxi',name:'Taxi',size:[2.2,.75,4.5],color:[.95,.68,.08]}];
   const WALK_MAX = 12, WALK_ACCEL = 55, WALK_TURN = 16;
   const TAU = Math.PI * 2;
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -720,7 +728,8 @@
   const buildings=[];
   let cityBuilt=false;
   function addBuilding(px,pz,kind,style,shopType) {
-    const b={cx:px,cz:pz,w:style.w,d:style.d,h:style.h,kind,shopType:shopType||null,
+    const index=buildings.length,baseName=shopType==='health'?'Central Medical Clinic':shopType==='cafe'?'Corner Cup Cafe':shopType==='gun'?'City Arms & Outfitters':kind==='stadium'?'Grand City Stadium':kind==='airport'?'International Airport':kind==='warehouse'?'Eastside Freight Depot':kind==='cityHall'?'City Hall':kind==='o'?'Meridian Tower':kind==='i'?'Foundry Works':kind==='p'?'Civic Centre':kind==='c'?'Market House':'Oakwood Residences';
+    const b={cx:px,cz:pz,w:style.w,d:style.d,h:style.h,kind,shopType:shopType||null,name:baseName+(['stadium','airport','warehouse','cityHall'].includes(kind)||shopType?'':' '+String(index+1).padStart(2,'0')),
       minX:px-style.w/2,maxX:px+style.w/2,minZ:pz-style.d/2,maxZ:pz+style.d/2,edgeColor:[0,0,0]};
     b.tex=makeFacade(style.hue,!!style.glassy,((buildings.length+1)*2654435761)>>>0);
     buildings.push(b); return b;
@@ -760,7 +769,7 @@
   // ============ ENTITIES ============
   function makeCar(cfg) {
     return {
-      type: cfg.type || 'car', bodyColor: cfg.bodyColor, accentColor: cfg.accentColor, size: cfg.size || [2.2, 0.7, 4.4],
+      type:cfg.type||'car',vehicleClass:cfg.vehicleClass||'sedan',bodyColor:cfg.bodyColor,accentColor:cfg.accentColor,size:cfg.size||[2.2,.7,4.4],
       x: cfg.x, z: cfg.z, angle: cfg.angle || 0, vx: 0, vz: 0, vF: 0, vL: 0, speed: 0, wheelSpin: 0, steerAngle: 0,
       health: cfg.health || 2,
       driftPoints: 0, driftTime: 0, combo: 1,
@@ -2088,7 +2097,9 @@
   const p1Tag = document.getElementById('p1-tag');
   const p2Tag = document.getElementById('p2-tag');
   const minimap = document.getElementById('minimap');
-  const mmCtx = minimap.getContext('2d');
+  const mmCtx=minimap.getContext('2d');
+  const bigMap=document.getElementById('big-map'),bigMapCanvas=document.getElementById('big-map-canvas'),bigMapCtx=bigMapCanvas.getContext('2d');
+  let waypoint=null;
   const flash = document.getElementById('flash');
   const crosshair = document.getElementById('crosshair');
   const hintPanel = document.getElementById('hint-panel');
