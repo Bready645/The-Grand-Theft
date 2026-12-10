@@ -2432,6 +2432,7 @@
     document.getElementById('settings-menu').classList.add('show');
   }));
   document.querySelectorAll('[data-action="back"]').forEach(b => b.addEventListener('click', () => {
+    if (appState === 'pause-settings') { closePauseSettings(); return; }
     appState = 'menu';
     document.getElementById('settings-menu').classList.remove('show');
     document.getElementById('main-menu').classList.add('show');
