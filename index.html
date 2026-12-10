@@ -2508,7 +2508,7 @@
     if(message.type==='input'&&onlineRole==='host'){
       const p=onlinePlayers.get(peerId);if(!p)return;
       const v=message.payload||{};
-      p._onlineInput={throttle:clamp(Number(v.throttle)||0,-1,1),steer:clamp(Number(v.steer)||0,-1,1),brake:!!v.brake};
+      p._onlineInput={throttle:clamp(Number(v.throttle)||0,-1,1),steer:clamp(Number(v.steer)||0,-1,1),handbrake:!!v.handbrake};
       p._onlineActions=v.actions||{};
       return;
     }
@@ -2570,7 +2570,7 @@
     } else if(onlineRole==='client'){
       const p=players[0];if(!p)return;
       const input=getInputP1();
-      window.TGTOnline.send({type:'input',payload:{throttle:input.throttle,steer:input.steer,brake:input.brake}});
+      window.TGTOnline.send({type:'input',payload:{throttle:input.throttle,steer:input.steer,handbrake:input.handbrake}});
     }
   }
   function loop(ts) {
