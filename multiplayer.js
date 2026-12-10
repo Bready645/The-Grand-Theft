@@ -44,11 +44,11 @@
     peer=new Peer();
     await new Promise((resolve,reject)=>{peer.once('open',resolve);peer.once('error',reject);});
     hostConn=peer.connect(String(id).trim(),{reliable:true});
+    hostConn.on('data',m=>receive(m,hostConn.peer));
     await new Promise((resolve,reject)=>{
       hostConn.once('open',resolve);hostConn.once('error',reject);
       setTimeout(()=>reject(new Error('Connection timed out')),15000);
     });
-    hostConn.on('data',m=>receive(m,hostConn.peer));
     hostConn.on('close',()=>{status('offline');window.dispatchEvent(new Event('tgt-online-disconnect'));});
     status('client',peer.id);
     return peer.id;
