@@ -2461,6 +2461,7 @@
 
   // ============ ONLINE MULTIPLAYER SYNC ============
   const onlinePlayers = new Map();
+  const onlinePendingPeers = [];
   let onlineRole = 'offline';
   let onlineLocalId = null;
   let onlineSnapshotClock = 0;
@@ -2494,8 +2495,9 @@
     if(message.type==='peer-joined'&&onlineRole==='host'){
       const id=message.payload&&message.payload.playerId;
       if(id&&!onlinePlayers.has(id)){
+        if(!players.length){onlinePendingPeers.push(id);return;}
         const sp=findSpawn(),p=makePlayer(sp.x,sp.z);
-        p._onlineId=id;p._onlineRemote=true;p._onlineInput={throttle:0,steer:0};
+        p._onlineId=id;p._onlineRemote=true;p._onlineInput={throttle:0,steer:0,handbrake:false};
         onlinePlayers.set(id,p);players.push(p);
         showNotification('PLAYER CONNECTED','good');
       }
@@ -2557,6 +2559,11 @@
   function onlineUpdate(dt) {
     if(onlineRole==='offline'||!window.TGTOnline)return;
     if(onlineRole==='host'){
+      while(onlinePendingPeers.length&&players.length){
+        const id=onlinePendingPeers.shift();if(onlinePlayers.has(id))continue;
+        const sp=findSpawn(),p=makePlayer(sp.x,sp.z);p._onlineId=id;p._onlineRemote=true;p._onlineInput={throttle:0,steer:0,handbrake:false};
+        onlinePlayers.set(id,p);players.push(p);showNotification('PLAYER CONNECTED','good');
+      }
       for(const p of onlinePlayers.values()){
         const inp=p._onlineInput||{throttle:0,steer:0};
         if(!p.onFoot)updateCarPhysics(p.entity,inp,dt);
