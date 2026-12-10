@@ -1266,11 +1266,13 @@
       for(const c of cops){if(c.type==='block')continue;const d=(c.x-px)**2+(c.z-pz)**2;if(d<bestD){bestD=d;best=c;}}
       if(best){
         if(cops.indexOf(best)>=0){playSfx('pickup');cops.splice(cops.indexOf(best),1);commitCrime(.6);addMoney(player,100);showNotification('CARJACKED +$100','good');best.type='player';best.bodyColor=player===players[0]?[.043,.133,.2]:[.15,.04,.1];best.accentColor=player===players[0]?[.22,.91,1]:[1,.24,.65];}
-        else freeCars.splice(freeCars.indexOf(best),1);
+        else {if(onlinePeer&&!onlineIsHost)sendOnlineEvent({type:'vehicle-enter',x:best.x,z:best.z});freeCars.splice(freeCars.indexOf(best),1);}
         best.type='player';best.angle=player.camYaw;player.entity=best;player.onFoot=false;player.lookYaw=0;player.lookPitch=0;player.rig.init=false;
       }
     }else{
-      const car=player.entity;car.type='parked';freeCars.push(car);
+      const car=player.entity;
+      if(onlinePeer&&!onlineIsHost)sendOnlineEvent({type:'vehicle-exit',vehicle:{x:car.x,z:car.z,angle:car.angle,vehicleClass:car.vehicleClass,bodyColor:car.bodyColor,accentColor:car.accentColor,size:car.size}});
+      car.type='parked';freeCars.push(car);
       const fx=Math.cos(car.angle),fz=Math.sin(car.angle),rx=-fz,rz=fx,person=makePerson(car.x+rx*3,car.z+rz*3,car.angle,{});
       player.entity=person;player.onFoot=true;player.camYaw=car.angle;player.camPitch=0;player.rig.init=false;
     }
@@ -1300,6 +1302,10 @@
         life: wep.range / 120, damage: wep.damage, range: wep.range,
         traveled: 0, ownerIndex: players.indexOf(player)
       });
+    }
+    if(onlinePeer&&!onlineIsHost){
+      const shotBullets=bullets.slice(-wep.pellets).map(b=>({x:b.x,y:b.y,z:b.z,vx:b.vx,vy:b.vy,vz:b.vz,life:b.life,damage:b.damage,range:b.range}));
+      sendOnlineEvent({type:'shot',bullets:shotBullets});
     }
     spawnParticle(e.x + dx * 0.8, 1.0 + dy * 0.8, e.z + dz * 0.8, [1.0, 0.9, 0.4], { size: 14, grow: 2 });
     e.angle = Math.atan2(dz, dx);
@@ -1704,7 +1710,7 @@
       b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
       b.life -= dt; b.traveled += Math.hypot(b.vx, b.vy, b.vz) * dt;
       if (b.life <= 0 || b.traveled > b.range || b.y < 0 || b.y > 80) { bullets.splice(i, 1); continue; }
-      const shooter = players[b.ownerIndex] || players[0];
+      const shooter = b.ownerPeer ? null : (players[b.ownerIndex] || players[0]);
       let hit = false;
       for (let j = cops.length - 1; j >= 0; j--) {
         const c = cops[j];
@@ -2421,6 +2427,24 @@
       applyRemote(data.id,data.state);
       return;
     }
+    if(onlineIsHost&&data.type==='event'&&data.event&&typeof data.event==='object'){
+      const ev=data.event;
+      if(ev.type==='shot'&&Array.isArray(ev.bullets)){
+        for(const b of ev.bullets.slice(0,8)){
+          if(!b||![b.x,b.y,b.z,b.vx,b.vy,b.vz,b.life,b.damage,b.range].every(Number.isFinite))continue;
+          bullets.push({x:b.x,y:b.y,z:b.z,vx:b.vx,vy:b.vy,vz:b.vz,life:clamp(b.life,0,3),damage:clamp(b.damage,0,100),range:clamp(b.range,0,500),traveled:0,ownerIndex:-1,ownerPeer:conn.peer});
+        }
+        if(ev.bullets.length)commitCrime(0.15);
+      }else if(ev.type==='vehicle-enter'&&Number.isFinite(ev.x)&&Number.isFinite(ev.z)){
+        let best=-1,bestD=8*8;
+        for(let i=0;i<freeCars.length;i++){const d=(freeCars[i].x-ev.x)**2+(freeCars[i].z-ev.z)**2;if(d<bestD){bestD=d;best=i;}}
+        if(best>=0)freeCars.splice(best,1);
+      }else if(ev.type==='vehicle-exit'&&ev.vehicle&&Number.isFinite(ev.vehicle.x)&&Number.isFinite(ev.vehicle.z)){
+        const v=ev.vehicle;
+        freeCars.push(makeCar({type:'parked',vehicleClass:String(v.vehicleClass||'sedan'),bodyColor:v.bodyColor||[.2,.3,.4],accentColor:v.accentColor||[.5,.6,.7],size:v.size||[2.2,.7,4.4],x:v.x,z:v.z,angle:Number(v.angle)||0}));
+      }
+      return;
+    }
     if(data.type==='world'&&!onlineIsHost&&data.world&&typeof data.world==='object'){
       const w=data.world;
       if(Array.isArray(w.freeCars))freeCars=w.freeCars;
@@ -2437,6 +2461,10 @@
       if(Array.isArray(w.players))for(const p of w.players)if(p&&p.id&&p.id!==onlinePeer?.id)applyRemote(p.id,p.state);
       updateHudDynamic();
     }
+  }
+  function sendOnlineEvent(event){
+    if(!onlinePeer||onlineIsHost||!onlineHostConnection||!onlineHostConnection.open)return;
+    try{onlineHostConnection.send({type:'event',event});}catch(e){console.warn('TGT online event send failed',e);}
   }
   function registerOnline(conn){onlineConnections.set(conn.peer,conn);conn.on('data',d=>receiveOnline(conn,d));conn.on('close',()=>{onlineConnections.delete(conn.peer);remotePlayers.delete(conn.peer);});conn.on('error',e=>console.warn('TGT PeerJS connection:',e));if(!onlineIsHost)onlineHostConnection=conn;}
   function startOnlineWorld(){splitScreen=false;buildCity();startGame();onlineMenu.classList.remove('show');onlineMenu.setAttribute('aria-hidden','true');onlineBadge.classList.add('show');onlineBadge.textContent=onlineIsHost?'ONLINE · HOST':'ONLINE · CONNECTED';}
