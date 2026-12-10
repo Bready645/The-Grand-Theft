@@ -269,6 +269,7 @@
   <button class="menu-btn secondary" id="mod-close" style="width:100%;margin-top:16px">CLOSE MOD MENU</button>
 </div></div>
 
+<script src="./src/engine/spatial-index.js"></script>
 <script>
 (function () {
   "use strict";
@@ -769,6 +770,7 @@
     p:{w:52,d:48,h:30,hue:185,glassy:true}
   };
   const buildings=[];
+  const buildingIndex = new window.TGTSpatialIndex(220);
   let dealershipShowroomCars=[];
   let cityBuilt=false;
   function makeBuildingSign(name,shopType){
@@ -782,7 +784,7 @@
     const b={cx:px,cz:pz,w:style.w,d:style.d,h:style.h,kind,shopType:shopType||null,name:baseName+(['stadium','airport','warehouse','cityHall'].includes(kind)||shopType?'':' '+String(index+1).padStart(2,'0')),
       minX:px-style.w/2,maxX:px+style.w/2,minZ:pz-style.d/2,maxZ:pz+style.d/2,edgeColor:[0,0,0]};
     b.tex=makeFacade(style.hue,!!style.glassy,((buildings.length+1)*2654435761)>>>0);
-    buildings.push(b); return b;
+    buildings.push(b); buildingIndex.insert(b); return b;
   }
   function buildCity() {
     if(cityBuilt)return;
@@ -820,7 +822,8 @@
   }
   function pointInBuilding(x,z,margin) {
     margin=margin||0;
-    for(let i=0;i<buildings.length;i++){const b=buildings[i];if(x>b.minX-margin&&x<b.maxX+margin&&z>b.minZ-margin&&z<b.maxZ+margin)return true;}
+    const candidates=buildingIndex.queryPoint(x,z);
+    for(const b of candidates){if(x>b.minX-margin&&x<b.maxX+margin&&z>b.minZ-margin&&z<b.maxZ+margin)return true;}
     return false;
   }
   // ============ ENTITIES ============
@@ -1446,8 +1449,8 @@
 
   function collideBuildings(e,radius){
     radius=radius||(e.type==='person'?PERSON_R:CAR_R);
-    for(let i=0;i<buildings.length;i++){
-      const b=buildings[i];
+    const nearby=buildingIndex.queryAABB(e.x-radius-2,e.z-radius-2,e.x+radius+2,e.z+radius+2);
+    for(const b of nearby){
       if(e.type==='person'&&Math.abs(e.x-b.cx)<2.7&&e.z>b.maxZ-12&&e.z<b.maxZ+radius+.4)continue;
       if(e.type==='person'&&e.x>b.minX&&e.x<b.maxX&&e.z>b.minZ&&e.z<b.maxZ){
         const edges=[{d:e.x-b.minX,axis:'x',v:b.minX+radius},{d:b.maxX-e.x,axis:'x',v:b.maxX-radius},{d:e.z-b.minZ,axis:'z',v:b.minZ+radius},{d:b.maxZ-e.z,axis:'z',v:b.maxZ-radius}].sort((a,b)=>a.d-b.d);
@@ -1936,8 +1939,9 @@
   function drawBuildings(vp,camPos){
     setSolidCommon(vp,camPos);bindCubeAttribs();gl.uniform3f(solidLoc.uBaseColor,1,1,1);gl.uniform3f(solidLoc.uEmissive,0,0,0);gl.uniform1f(solidLoc.uUseTexture,1);
     const visible=[];
-    for(const b of buildings){
-      if(!aabbVisible(b.minX,0,b.minZ,b.maxX,b.h,b.maxZ)||(b.cx-camPos[0])**2+(b.cz-camPos[2])**2>340*340)continue;
+    const nearbyBuildings=buildingIndex.queryRadius(camPos[0],camPos[2],340);
+    for(const b of nearbyBuildings){
+      if(!aabbVisible(b.minX,0,b.minZ,b.maxX,b.h,b.maxZ))continue;
       visible.push(b);if(currentTex!==b.tex){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,b.tex);currentTex=b.tex;}
       const gy=terrainHeight(b.cx,b.cz),t=1.4,doorW=5.4,doorH=4.8,frontZ=b.maxZ-t/2;
       const part=(x,y,z,w,h,d)=>{compose(_m,x,y,z,0,0,w,h,d);gl.uniformMatrix4fv(solidLoc.uModel,false,_m);gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);};
