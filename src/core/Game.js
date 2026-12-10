@@ -28,7 +28,7 @@ export class Game {
     this.hud.drawMap(this.world);
     this.onProgress('Finishing the world…');
   }
-  async start(){this.running=true;this.paused=false;this.clock.start();this.animate();}
+  async start(){this.running=true;this.paused=false;this.player.setEnabled(true);this.clock.start();this.animate();}
   animate=()=>{
     if(!this.running)return;
     requestAnimationFrame(this.animate);
