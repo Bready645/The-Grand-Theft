@@ -13,7 +13,7 @@ export class World {
     this.addPark(-105,-100,58,44);this.addPark(100,125,52,48);this.addPier(45,-205);
     this.addStreetLights();this.addTrees();
   }
-  addRoad(x,z,w,d){const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,.12,d),mat(0x30383c));mesh.position.set(x,.015,z);mesh.receiveShadow=true;this.scene.add(mesh);this.roads.push({x,z,w,d});for(let t=-Math.min(w,d)/2+4;t<Math.min(w,d)/2-2;t+=12){const horizontal=w>d;const dash=new THREE.Mesh(new THREE.BoxGeometry(horizontal?5:.22,.025,horizontal?.22:5),mat(0xd5cba1));dash.position.set(x+(horizontal?t:0),.09,z+(horizontal?0:t));this.scene.add(dash);}}
+  addRoad(x,z,w,d){const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,.12,d),mat(0x30383c));mesh.position.set(x,.015,z);mesh.receiveShadow=true;this.scene.add(mesh);this.roads.push({x,z,w,d});const horizontal=w>d;for(let t=-Math.max(w,d)/2+6;t<Math.max(w,d)/2-3;t+=14){const dash=new THREE.Mesh(new THREE.BoxGeometry(horizontal?5:.22,.025,horizontal?.22:5),mat(0xd5cba1));dash.position.set(x+(horizontal?t:0),.09,z+(horizontal?0:t));this.scene.add(dash);}}
   addBuilding(x,z){
     const downtown=Math.abs(x)<100&&Math.abs(z)<100;const h=downtown?18+Math.random()*48:7+Math.random()*16;const width=13+Math.random()*8;const depth=13+Math.random()*8;
     const colors=downtown?[0x78858b,0x9b9c91,0x596a72,0xb0a997]:[0xc6b99d,0xb5a58f,0x87968c,0xd1c9b7];
