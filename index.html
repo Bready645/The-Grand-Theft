@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta name="theme-color" content="#101820">
+  <title>TGT — The Grand Theft</title>
+  <link rel="stylesheet" href="./styles/main.css">
+  <script type="importmap">
+    {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}
+  </script>
+</head>
+<body>
+  <div id="game-root"></div>
+  <div id="loading-screen"><div class="loading-brand">TGT</div><div class="loading-subtitle">THE GRAND THEFT</div><div class="loading-track"><span></span></div><p id="loading-status">Building the city…</p></div>
+  <div id="main-menu" class="overlay">
+    <div class="menu-panel"><div class="eyebrow">PROJECT OMNIVERSE</div><h1>TGT</h1><p class="menu-subtitle">THE GRAND THEFT</p><p class="menu-copy">A new city. A new story. Built from the ground up.</p><button id="start-game" class="primary-button">ENTER THE CITY</button><div class="menu-foot">ORIGINAL OPEN-WORLD PROJECT</div></div>
+  </div>
+  <div id="hud" class="hidden">
+    <div class="hud-top"><div class="location-card"><span class="eyebrow">CURRENT DISTRICT</span><strong id="district-name">PORT AZURE</strong><small id="clock">08:00</small></div><div class="money-card"><span>CASH</span><strong id="cash">$2,500</strong></div></div>
+    <div id="minimap-wrap"><canvas id="minimap" width="180" height="180"></canvas><span class="map-north">N</span></div>
+    <div class="hud-bottom"><div id="context-hint">WASD move · Shift sprint · E enter vehicle · M map</div><div id="vehicle-readout" class="hidden"> <strong id="speed">0</strong><span> KM/H</span></div></div>
+  </div>
+  <div id="world-map" class="overlay hidden"><div class="map-panel"><div class="map-heading"><div><span class="eyebrow">NAVIGATION</span><h2>PORT AZURE</h2></div><button id="close-map" class="icon-button">✕</button></div><canvas id="big-map" width="1000" height="700"></canvas><p>Press M or ESC to return to the city.</p></div></div>
+  <div id="pause-menu" class="overlay hidden"><div class="menu-panel compact"><div class="eyebrow">GAME PAUSED</div><h2>TAKE A BREATHER</h2><button id="resume-game" class="primary-button">RESUME</button><button id="save-game" class="secondary-button">SAVE GAME</button><p id="save-status" class="menu-copy"></p></div></div>
+  <div id="toast" aria-live="polite"></div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

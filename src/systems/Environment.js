@@ -1,0 +1,6 @@
+import * as THREE from 'three';
+export class Environment {
+  constructor(scene){this.scene=scene;this.timeOfDay=8;this.sun=new THREE.DirectionalLight(0xffe4bd,2.1);this.sun.position.set(-80,130,60);this.sun.castShadow=true;this.sun.shadow.mapSize.set(2048,2048);this.sun.shadow.camera.left=-180;this.sun.shadow.camera.right=180;this.sun.shadow.camera.top=180;this.sun.shadow.camera.bottom=-180;scene.add(this.sun);scene.add(new THREE.HemisphereLight(0xbad6e3,0x52634c,1.1));}
+  update(dt){this.timeOfDay=(this.timeOfDay+dt*.015)%24;const angle=(this.timeOfDay/24)*Math.PI*2;this.sun.position.set(Math.cos(angle)*150,Math.sin(angle)*170,70);this.sun.intensity=THREE.MathUtils.clamp(Math.sin(angle)*2.2,.12,2.2);const night=this.sun.intensity<.35;this.scene.background.set(night?0x111c31:0x91b8c6);this.scene.fog.color.copy(this.scene.background);this.scene.fog.near=night?75:100;this.scene.fog.far=night?420:620;}
+  getTime(){const h=Math.floor(this.timeOfDay),m=Math.floor((this.timeOfDay-h)*60);return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');}
+}

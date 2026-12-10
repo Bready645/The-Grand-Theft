@@ -1,0 +1,10 @@
+{
+  "name": "tgt-the-grand-theft",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TGT — original from-scratch browser open-world game",
+  "scripts": {
+    "serve": "npx serve .",
+    "test": "node --test"
+  }
+}
