@@ -981,6 +981,7 @@
 
   function addMoney(player, amount) {
     player.money += amount;
+    if(onlineRole==='host') onlineSend('sync-action',{kind:'money',money:player.money});
     saveGame();
     const el = document.getElementById('hud-money');
     if (players[0] === player) {
@@ -1196,7 +1197,7 @@
     if (action.startsWith('equip-')) {
       const type = action.slice(6);
       if (!p.weapons[type]) { showNotification('BUY THIS WEAPON FIRST','bad'); return; }
-      p.currentWeapon = type; saveGame(); refreshGunStorePanel(); showNotification(type.toUpperCase() + ' EQUIPPED','good'); return;
+      p.currentWeapon = type; saveGame(); refreshGunStorePanel(); showNotification(type.toUpperCase() + ' EQUIPPED','good'); if(onlineRole==='host')onlineSend('sync-action',{kind:'inventory',weapons:p.weapons,ammo:p.ammo}); return;
     }
     const cost = prices[action]; if (cost == null) return;
     if (p.money < cost) { showNotification('NOT ENOUGH MONEY','bad'); return; }
@@ -1763,6 +1764,7 @@
   function damagePlayer(player, amount) {
     if(modOptions.invincible)return;
     player.health -= amount;
+    if(onlineRole==='host' && player._onlineRemote) onlineSend('sync-action',{kind:'damage',health:Math.max(0,player.health)});
     player.timeSinceDamage = 0;
     if (player.health <= 0) {
       player.health = 0;
@@ -2456,6 +2458,111 @@
 
   // ============ MAIN LOOP ============
   let lastTime = 0;
+
+  // ============ ONLINE MULTIPLAYER SYNC ============
+  const onlinePlayers = new Map();
+  let onlineRole = 'offline';
+  let onlineLocalId = null;
+  let onlineSnapshotClock = 0;
+  let onlineSequence = 0;
+  let onlineLastSeq = new Map();
+  function onlinePublicPlayer(p) {
+    const e=p.entity||{};
+    return {x:e.x||0,z:e.z||0,angle:e.angle||0,vx:e.vx||0,vz:e.vz||0,speed:e.speed||0,
+      onFoot:!!p.onFoot,health:p.health,maxHealth:p.maxHealth,money:p.money,
+      weapons:{...p.weapons},ammo:{...p.ammo},currentWeapon:p.currentWeapon,
+      insideBuilding:!!p.insideBuilding};
+  }
+  function onlineApplyPlayer(p,s) {
+    if(!p||!s)return;
+    const e=p.entity;
+    if(e){e.x=s.x;e.z=s.z;e.angle=s.angle;e.vx=s.vx;e.vz=s.vz;e.speed=s.speed;}
+    p.health=s.health;p.maxHealth=s.maxHealth;p.money=s.money;
+    p.weapons={...s.weapons};p.ammo={...s.ammo};p.currentWeapon=s.currentWeapon;
+  }
+  function onlineSend(type,payload,exceptId) {
+    if(!window.TGTOnline)return;
+    window.TGTOnline.broadcast({type,payload,seq:++onlineSequence},exceptId);
+  }
+  function onlineSnapshot() {
+    return {players:players.map((p,i)=>({id:p._onlineId||('local-'+i),state:onlinePublicPlayer(p)})),
+      garage:ownedGarage.slice(),worldCars:freeCars.slice(0,100).map(c=>({x:c.x,z:c.z,angle:c.angle,vx:c.vx||0,vz:c.vz||0,speed:c.speed||0,type:c.type,vehicleClass:c.vehicleClass})),
+      timestamp:Date.now()};
+  }
+  function onlineReceive(message,peerId) {
+    if(!message||typeof message!=='object')return;
+    if(message.type==='welcome'&&onlineRole==='client'){
+      onlineLocalId=message.payload.playerId;
+      return;
+    }
+    if(message.type==='input'&&onlineRole==='host'){
+      const p=onlinePlayers.get(peerId);if(!p)return;
+      const v=message.payload||{};
+      p._onlineInput={throttle:clamp(Number(v.throttle)||0,-1,1),steer:clamp(Number(v.steer)||0,-1,1),brake:!!v.brake};
+      p._onlineActions=v.actions||{};
+      return;
+    }
+    if(message.type==='snapshot'&&onlineRole==='client'){
+      const snap=message.payload;if(!snap||!Array.isArray(snap.players))return;
+      for(const item of snap.players){
+        if(item.id===onlineLocalId)continue;
+        let p=onlinePlayers.get(item.id);
+        if(!p){const sp=findSpawn();p=makePlayer(sp.x,sp.z);p._onlineId=item.id;p._onlineRemote=true;onlinePlayers.set(item.id,p);players.push(p);}
+        onlineApplyPlayer(p,item.state);
+      }
+      if(Array.isArray(snap.garage)){ownedGarage=snap.garage.filter(id=>VEHICLE_CATALOG.some(v=>v.id===id));saveGarage();}
+      if(Array.isArray(snap.worldCars)){
+        for(let i=0;i<Math.min(snap.worldCars.length,freeCars.length);i++){
+          const a=snap.worldCars[i],c=freeCars[i];if(!c)continue;
+          c.x=a.x;c.z=a.z;c.angle=a.angle;c.vx=a.vx;c.vz=a.vz;c.speed=a.speed;
+        }
+      }
+      return;
+    }
+    if(message.type==='sync-action'&&onlineRole==='client'){
+      const a=message.payload||{};
+      const p=players[0];if(!p)return;
+      if(a.kind==='damage'){p.health=Math.max(0,Math.min(p.maxHealth,a.health));if(p.health===0)showNotification('PLAYER DOWN','bad');}
+      if(a.kind==='money'){p.money=Math.max(0,Number(a.money)||0);updateMoneyHud();}
+      if(a.kind==='inventory'){p.weapons={...p.weapons,...a.weapons};p.ammo={...p.ammo,...a.ammo};}
+      if(a.kind==='garage'&&Array.isArray(a.owned)){ownedGarage=a.owned.slice();saveGarage();}
+    }
+  }
+  window.addEventListener('tgt-online-message',e=>onlineReceive(e.detail&&e.detail.message,e.detail&&e.detail.peerId));
+  window.addEventListener('tgt-online-status',e=>{
+    onlineRole=e.detail&&e.detail.role||'offline';
+    onlineLocalId=e.detail&&e.detail.localId||null;
+    if(onlineRole==='offline'){onlinePlayers.clear();onlineLastSeq.clear();}
+    if(onlineRole==='host')showNotification('ONLINE HOST READY','good');
+    if(onlineRole==='client')showNotification('CONNECTED TO HOST','good');
+  });
+  window.addEventListener('tgt-online-input',e=>{
+    if(onlineRole!=='client'||!window.TGTOnline)return;
+    window.TGTOnline.send({type:'input',payload:e.detail||{}});
+  });
+  window.addEventListener('tgt-online-disconnect',()=>{
+    onlineRole='offline';onlinePlayers.clear();
+    showNotification('ONLINE SESSION ENDED','bad');
+  });
+  function onlineUpdate(dt) {
+    if(onlineRole==='offline'||!window.TGTOnline)return;
+    if(onlineRole==='host'){
+      for(const p of onlinePlayers.values()){
+        const inp=p._onlineInput||{throttle:0,steer:0};
+        if(!p.onFoot)updateCarPhysics(p.entity,inp,dt);
+        else updateWalkPhysics(p.entity,inp,p.camYaw,dt);
+        collideBuildings(p.entity,p.onFoot?PERSON_R:vehicleCollisionRadius(p.entity));
+        collideRoadblocks(p.entity,p.onFoot?PERSON_R:vehicleCollisionRadius(p.entity));
+        clampToArena(p.entity);
+      }
+      onlineSnapshotClock+=dt;
+      if(onlineSnapshotClock>=0.05){onlineSnapshotClock=0;onlineSend('snapshot',onlineSnapshot());}
+    } else if(onlineRole==='client'){
+      const p=players[0];if(!p)return;
+      const input=getInputP1();
+      window.TGTOnline.send({type:'input',payload:{throttle:input.throttle,steer:input.steer,brake:input.brake}});
+    }
+  }
   function loop(ts) {
     requestAnimationFrame(loop);
     if (!lastTime) lastTime = ts;
@@ -2473,6 +2580,7 @@
       elapsed += dt;
       const target = players[0].insideBuilding && players[0].outsidePosition ? players[0].outsidePosition : players[0].entity;
       for (let pi = 0; pi < players.length; pi++) {
+        if(players[pi]._onlineRemote && onlineRole==='client') continue;
         const p = players[pi];
         const input = pi === 0 ? getInputP1() : getInputP2();
         const lookSpeed = 2.0;
@@ -2502,6 +2610,7 @@
           p.health = Math.min(p.maxHealth, p.health + 5 * dt);
         }
       }
+      onlineUpdate(dt);
       checkGamepadActions();
       updatePolice(dt, target);
       updateBullets(dt);
