@@ -6,10 +6,10 @@ import { spawnSync } from 'node:child_process';
 const html = fs.readFileSync('index.html', 'utf8');
 const documents = html.match(/<!doctype html>/gi) || [];
 if (documents.length !== 1) {
-  console.error(`Expected one HTML document, found ${documents.length}.`);
+  console.error(\`Expected one HTML document, found \${documents.length}.\`);
   process.exit(1);
 }
-const match = html.match(/<script\\b(?![^>]*\\bsrc\\s*=)[^>]*>([\\s\\S]*?)<\\/script>/i);
+const match = html.match(/<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/i);
 if (!match) {
   console.error('Could not find the inline game script.');
   process.exit(1);
