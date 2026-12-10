@@ -34,4 +34,4 @@ index.clear();
 assert.equal(index.size, 0);
 assert.deepEqual(index.queryAABB(-1000, -1000, 1000, 1000), []);
 
-process.stdout.write('SpatialIndex tests passed.\\n');
+process.stdout.write('SpatialIndex tests passed.\n');
