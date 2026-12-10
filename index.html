@@ -822,7 +822,7 @@
   }
   function pointInBuilding(x,z,margin) {
     margin=margin||0;
-    const candidates=buildingIndex.queryPoint(x,z);
+    const candidates=buildingIndex.queryAABB(x-margin,z-margin,x+margin,z+margin);
     for(const b of candidates){if(x>b.minX-margin&&x<b.maxX+margin&&z>b.minZ-margin&&z<b.maxZ+margin)return true;}
     return false;
   }
