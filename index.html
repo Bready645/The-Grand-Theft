@@ -155,7 +155,7 @@
     #hint-panel { font-size: 9px; max-width: 220px; }
   }
 
-  .overlay-card{width:min(480px,92vw);max-height:88vh;overflow:auto;padding:28px;background:rgba(5,12,24,.97);border:1px solid rgba(56,232,255,.35);border-radius:16px;box-shadow:0 22px 70px rgba(0,0,0,.65);color:#eafcff;text-align:center}.overlay-card h2{font-size:clamp(24px,5vw,38px);letter-spacing:.16em;margin-bottom:10px}.overlay-card p{color:#9bb4c9;font-size:13px;line-height:1.6;margin:0 0 18px}.overlay-card .menu-buttons{margin:0 auto}.online-field{width:100%;padding:14px 16px;margin:0 0 12px;border:1px solid rgba(56,232,255,.35);border-radius:9px;background:#07101d;color:#eafcff;font:700 14px Arial;letter-spacing:.12em;text-align:center;text-transform:uppercase}#online-status{min-height:22px;color:#9df7ff;font-size:12px;margin:10px 0 16px}#online-badge{position:fixed;z-index:12;top:14px;left:14px;display:none;padding:9px 12px;background:rgba(3,12,22,.9);border:1px solid rgba(56,232,255,.45);border-radius:8px;color:#9df7ff;font-size:11px;font-weight:800;letter-spacing:.1em;pointer-events:auto}#online-badge.show{display:block}#pause-menu{z-index:40}#online-menu{z-index:30}@media(max-width:520px){.overlay-card{padding:22px 16px}}</style>
+  .overlay-card{width:min(480px,92vw);max-height:88vh;overflow:auto;padding:28px;background:rgba(5,12,24,.97);border:1px solid rgba(56,232,255,.35);border-radius:16px;box-shadow:0 22px 70px rgba(0,0,0,.65);color:#eafcff;text-align:center}.overlay-card h2{font-size:clamp(24px,5vw,38px);letter-spacing:.16em;margin-bottom:10px}.overlay-card p{color:#9bb4c9;font-size:13px;line-height:1.6;margin:0 0 18px}.overlay-card .menu-buttons{margin:0 auto}.online-field{width:100%;padding:14px 16px;margin:0 0 12px;border:1px solid rgba(56,232,255,.35);border-radius:9px;background:#07101d;color:#eafcff;font:700 14px Arial;letter-spacing:.12em;text-align:center;text-transform:uppercase}#online-status{min-height:22px;color:#9df7ff;font-size:12px;margin:10px 0 16px}#online-badge{position:fixed;z-index:12;top:14px;left:14px;display:none;padding:9px 12px;background:rgba(3,12,22,.9);border:1px solid rgba(56,232,255,.45);border-radius:8px;color:#9df7ff;font-size:11px;font-weight:800;letter-spacing:.1em;pointer-events:auto}#online-badge.show{display:block}#tgt-ping-display{position:fixed;z-index:13;top:48px;left:14px;display:none;padding:7px 10px;background:rgba(3,12,22,.9);border:1px solid rgba(56,232,255,.35);border-radius:7px;color:#dffaff;font:800 11px Arial;letter-spacing:.08em;pointer-events:none}#tgt-ping-display.show{display:block}#pause-menu{z-index:40}#online-menu{z-index:30}@media(max-width:520px){.overlay-card{padding:22px 16px}}</style>
 </head>
 <body>
 
@@ -220,11 +220,12 @@
   </div>
 </div>
 <div id="online-menu" class="screen" aria-hidden="true"><div class="overlay-card"><h2>ONLINE MODE</h2><p>Host a room and share its code, or enter a friend's room code to join their session.</p><div class="menu-buttons"><button class="menu-btn" id="online-host">HOST GAME</button><input class="online-field" id="online-room-input" maxlength="32" placeholder="ENTER ROOM CODE" autocomplete="off" spellcheck="false"><button class="menu-btn secondary" id="online-join">JOIN GAME</button><div id="online-status" role="status">Peer-to-peer multiplayer · PeerJS</div><button class="menu-btn secondary" data-action="online-back">BACK</button></div></div></div>
-<div id="pause-menu" class="screen" aria-hidden="true"><div class="overlay-card"><h2>PAUSED</h2><p>Your game is paused. Online sessions remain connected while you are in this menu.</p><div class="menu-buttons"><button class="menu-btn" id="pause-resume">RESUME</button><button class="menu-btn secondary" id="pause-settings">SETTINGS</button><button class="menu-btn secondary" id="pause-main-menu">RETURN TO MAIN MENU</button></div></div></div><div id="online-badge">ONLINE · CONNECTING</div>
+<div id="pause-menu" class="screen" aria-hidden="true"><div class="overlay-card"><h2>PAUSED</h2><p>Your game is paused. Online sessions remain connected while you are in this menu.</p><div class="menu-buttons"><button class="menu-btn" id="pause-resume">RESUME</button><button class="menu-btn secondary" id="pause-settings">SETTINGS</button><button class="menu-btn secondary" id="pause-main-menu">RETURN TO MAIN MENU</button></div></div></div><div id="online-badge">ONLINE · CONNECTING</div><div id="tgt-ping-display" aria-live="polite">PING -- ms</div>
 <div id="settings-menu" class="screen">
   <div class="menu-title" style="font-size: clamp(24px, 6vw, 44px)">SETTINGS</div>
   <div class="settings-list">
     <div class="setting-row"><span>SPLIT SCREEN</span><button class="toggle-btn" id="toggle-split">OFF</button></div>
+    <div class="setting-row"><span>SHOW NETWORK PING</span><button class="toggle-btn" id="toggle-ping">OFF</button></div>
     <div class="setting-row"><span>GRAPHICS PRESET</span><select id="graphics-preset"><option value="performance">PERFORMANCE</option><option value="balanced" selected>BALANCED</option><option value="high">HIGH</option><option value="ultra">ULTRA</option><option value="cinematic">CINEMATIC</option><option value="custom">CUSTOM</option></select></div>
     <div class="setting-row"><span>RENDER SCALE</span><input id="graphics-scale" type="range" min="0.65" max="2" step="0.05" value="1"><b id="graphics-scale-value">1.00x</b></div>
     <div class="setting-row"><span>POST FX / BLOOM</span><button class="toggle-btn" id="graphics-bloom">ON</button></div>
@@ -2422,23 +2423,41 @@
   }
 
   // PeerJS online rooms: host is authoritative relay; player transforms sync over WebRTC.
-  let onlinePeer=null,onlineHostConnection=null,onlineIsHost=false,onlineLastSend=0,onlineLastWorldSend=0;
+  let onlinePeer=null,onlineHostConnection=null,onlineIsHost=false,onlineLastSend=0,onlineLastWorldSend=0,onlineLastPing=0,onlinePingMs=null;
+  const pingToggle=document.getElementById('toggle-ping'),pingDisplay=document.getElementById('tgt-ping-display');
+  let showPing=false;try{showPing=localStorage.getItem('tgt-show-ping')==='1';}catch(_){}
+  function syncPingUI(){pingToggle.textContent=showPing?'ON':'OFF';pingDisplay.classList.toggle('show',showPing&&!!onlinePeer);pingDisplay.textContent='PING '+(Number.isFinite(onlinePingMs)?Math.round(onlinePingMs)+' ms':'-- ms');}
+  pingToggle.addEventListener('click',()=>{showPing=!showPing;try{localStorage.setItem('tgt-show-ping',showPing?'1':'0');}catch(_){}syncPingUI();});
+  syncPingUI();
   const onlineConnections=new Map(),remotePlayers=new Map();
   const onlineMenu=document.getElementById('online-menu'),onlineStatus=document.getElementById('online-status'),onlineBadge=document.getElementById('online-badge');
   function setOnlineStatus(v){onlineStatus.textContent=v;}
-  function cleanupOnline(){for(const c of onlineConnections.values()){try{c.close();}catch(_){}}onlineConnections.clear();remotePlayers.clear();if(onlinePeer){try{onlinePeer.destroy();}catch(_){}}onlinePeer=null;onlineHostConnection=null;onlineIsHost=false;onlineBadge.classList.remove('show');}
+  function cleanupOnline(){for(const c of onlineConnections.values()){try{c.close();}catch(_){}}onlineConnections.clear();remotePlayers.clear();if(onlinePeer){try{onlinePeer.destroy();}catch(_){}}onlinePeer=null;onlineHostConnection=null;onlineIsHost=false;onlinePingMs=null;onlineBadge.classList.remove('show');syncPingUI();}
   function showOnlineMenu(){document.getElementById('main-menu').classList.remove('show');onlineMenu.classList.add('show');onlineMenu.setAttribute('aria-hidden','false');appState='online-menu';setOnlineStatus('Peer-to-peer multiplayer · PeerJS');}
   function createRemote(id){if(!remotePlayers.has(id)){const e=makePerson(0,0,0,{});e.skinColor=[.12,.28,.38];e.headColor=[.68,.48,.34];remotePlayers.set(id,{entity:e,onFoot:true});}return remotePlayers.get(id);}
   function applyRemote(id,state){
     if(!state||!Number.isFinite(state.x)||!Number.isFinite(state.z))return;
-    const foot=!!state.onFoot,r=createRemote(id);
-    if(r.onFoot!==foot){r.entity=foot?makePerson(state.x,state.z,state.angle||0,{}):makeCar({type:'player',vehicleClass:state.vehicleClass||'sedan',bodyColor:state.bodyColor||[.05,.3,.42],accentColor:state.accentColor||[.2,.9,1],size:state.size||[2.2,.7,4.4],x:state.x,z:state.z,angle:state.angle||0});r.onFoot=foot;}
-    Object.assign(r.entity,{x:state.x,z:state.z,angle:Number(state.angle)||0,speed:Number(state.speed)||0,vx:Number(state.vx)||0,vz:Number(state.vz)||0,animTime:Number(state.animTime)||0,jumpHeight:Number(state.jumpHeight)||0,wheelSpin:Number(state.wheelSpin)||0,steerAngle:Number(state.steerAngle)||0});
+    const foot=!!state.onFoot,r=createRemote(id),now=performance.now();
+    if(r.onFoot!==foot){r.entity=foot?makePerson(state.x,state.z,state.angle||0,{}):makeCar({type:'player',vehicleClass:state.vehicleClass||'sedan',bodyColor:state.bodyColor||[.05,.3,.42],accentColor:state.accentColor||[.2,.9,1],size:state.size||[2.2,.7,4.4],x:state.x,z:state.z,angle:state.angle||0});r.onFoot=foot;r.entity.x=state.x;r.entity.z=state.z;r.entity.angle=Number(state.angle)||0;r.targetState=null;}
+    const target={x:state.x,z:state.z,angle:Number(state.angle)||0,speed:Number(state.speed)||0,vx:Number(state.vx)||0,vz:Number(state.vz)||0,animTime:Number(state.animTime)||0,jumpHeight:Number(state.jumpHeight)||0,wheelSpin:Number(state.wheelSpin)||0,steerAngle:Number(state.steerAngle)||0};
+    if(!r.targetState){Object.assign(r.entity,target);}r.targetState=target;r.lastStateAt=now;
+    r.entity.gunArmed=!!state.gunArmed;
     if(!foot){r.entity.vehicleClass=state.vehicleClass||r.entity.vehicleClass;r.entity.size=state.size||r.entity.size;r.entity.bodyColor=state.bodyColor||r.entity.bodyColor;r.entity.accentColor=state.accentColor||r.entity.accentColor;}
+  }
+  function updateRemoteInterpolation(dt){
+    const blend=1-Math.exp(-Math.max(0,dt)*14);
+    for(const r of remotePlayers.values()){
+      const t=r.targetState,e=r.entity;if(!t)continue;
+      e.x+=(t.x-e.x)*blend;e.z+=(t.z-e.z)*blend;
+      let da=((t.angle-e.angle+Math.PI*3)%(Math.PI*2))-Math.PI;e.angle+=da*blend;
+      for(const k of ['speed','vx','vz','animTime','jumpHeight','wheelSpin','steerAngle'])if(Number.isFinite(t[k]))e[k]+=(t[k]-(Number(e[k])||0))*blend;
+    }
   }
   function onlineClone(value){return JSON.parse(JSON.stringify(value));}
   function receiveOnline(conn,data){
     if(!data||typeof data!=='object')return;
+    if(data.type==='ping'&&Number.isFinite(data.sentAt)){try{conn.send({type:'pong',sentAt:data.sentAt});}catch(_){}return;}
+    if(data.type==='pong'&&Number.isFinite(data.sentAt)){onlinePingMs=Math.max(0,performance.now()-data.sentAt);syncPingUI();return;}
     if(data.type==='state'&&typeof data.id==='string'&&data.id===conn.peer){
       applyRemote(data.id,data.state);
       return;
@@ -2492,17 +2511,18 @@
   }
   function sendOnlineState(now){
     if(!onlinePeer||appState!=='playing'||!players.length)return;
-    if(now-onlineLastSend>=100){
+    if(now-onlineLastSend>=50){
       onlineLastSend=now;
       const p=players[0],packet={type:'state',id:onlinePeer.id,state:onlinePlayerState(onlinePeer.id,p)};
       if(onlineIsHost){for(const c of onlineConnections.values())if(c.open){try{c.send(packet);}catch(_){}}}
       else if(onlineHostConnection&&onlineHostConnection.open){try{onlineHostConnection.send(packet);}catch(_){}}
     }
-    if(!onlineIsHost||now-onlineLastWorldSend<300)return;
+    if(now-onlineLastPing>=1000){onlineLastPing=now;const packet={type:'ping',sentAt:now};if(onlineIsHost){for(const c of onlineConnections.values())if(c.open){try{c.send(packet);}catch(_){}}}else if(onlineHostConnection&&onlineHostConnection.open){try{onlineHostConnection.send(packet);}catch(_){}}}
+    if(!onlineIsHost||now-onlineLastWorldSend<1000)return;
     onlineLastWorldSend=now;
     const world={
-      freeCars:onlineClone(freeCars.slice(0,180)),cops:onlineClone(cops.slice(0,80)),helis:onlineClone(helis.slice(0,8)),
-      pedestrians:onlineClone(pedestrians.slice(0,100)),bullets:onlineClone(bullets.slice(0,160)),copBullets:onlineClone(copBullets.slice(0,120)),
+      freeCars:onlineClone(freeCars.slice(0,100)),cops:onlineClone(cops.slice(0,40)),helis:onlineClone(helis.slice(0,4)),
+      pedestrians:onlineClone(pedestrians.slice(0,45)),bullets:onlineClone(bullets.slice(0,80)),copBullets:onlineClone(copBullets.slice(0,60)),
       heat,hasCommittedCrime,elapsed,timeSinceSeen,bustedTimer,
       players:[{id:onlinePeer.id,state:onlinePlayerState(onlinePeer.id,players[0])},...Array.from(remotePlayers.entries()).map(([id,r])=>({id,state:{x:r.entity.x,z:r.entity.z,angle:r.entity.angle||0,speed:r.entity.speed||0,vx:r.entity.vx||0,vz:r.entity.vz||0,onFoot:r.onFoot,animTime:r.entity.animTime||0,jumpHeight:r.entity.jumpHeight||0,wheelSpin:r.entity.wheelSpin||0,gunArmed:!!r.entity.gunArmed,vehicleClass:r.entity.vehicleClass||'sedan',size:r.entity.size||null,bodyColor:r.entity.bodyColor||null,accentColor:r.entity.accentColor||null}}))]
     };
@@ -2703,6 +2723,7 @@
     recordFPS(dt);
     const flashTime = ts * 0.001;
     sendOnlineState(ts);
+    updateRemoteInterpolation(dt);
 
     if (appState === 'playing' && running) {
       elapsed += dt;
