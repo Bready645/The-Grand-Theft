@@ -1064,6 +1064,10 @@
 
   window.addEventListener('keydown', e => {
     if(e.code==='Escape'&&!e.repeat){if(phoneOpen){togglePhone(false);e.preventDefault();return;}if(document.getElementById('dealership-panel').classList.contains('show')){closeDealership();e.preventDefault();return;}if(bigMap.classList.contains('show')){toggleBigMap(false);e.preventDefault();return;}if(appState==='playing'&&running){openPauseMenu();e.preventDefault();return;}if(appState==='paused'){resumeGame();e.preventDefault();return;}if(appState==='pause-settings'){closePauseSettings();e.preventDefault();return;}}
+    const target=e.target;
+    const isTyping=target&&(target.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+    // Menus, the phone, and text fields must never receive gameplay input.
+    if(isTyping||appState!=='playing'||!running||phoneOpen){keys[e.code]=false;return;}
     if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight','KeyE','KeyF','KeyY','KeyH','KeyG','KeyJ','KeyO','KeyL','KeyK','Semicolon','Digit1','Digit2','Digit3','KeyM','KeyP'].indexOf(e.code)>=0)e.preventDefault();
     if(!keys[e.code]){if(e.code==='KeyM'&&running&&!phoneOpen)toggleBigMap();if(e.code==='KeyP'&&running)togglePhone();if(e.code==='Space'&&running&&!phoneOpen)for(const p of players)if(p.onFoot)tryJump(p);if(e.code==='KeyE'&&running)for(const p of players)tryInteract(p);if(e.code==='KeyF'&&running)for(const p of players)if(p.onFoot)p.entity.gunArmed=!p.entity.gunArmed;if(e.code==='Digit1'&&running)for(const p of players)if(p.weapons.pistol)p.currentWeapon='pistol';if(e.code==='Digit2'&&running)for(const p of players)if(p.weapons.shotgun)p.currentWeapon='shotgun';if(e.code==='Digit3'&&running)for(const p of players)if(p.weapons.smg)p.currentWeapon='smg';}
     keys[e.code]=true;
