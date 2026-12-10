@@ -2590,7 +2590,7 @@
       elapsed += dt;
       const target = players[0].insideBuilding && players[0].outsidePosition ? players[0].outsidePosition : players[0].entity;
       for (let pi = 0; pi < players.length; pi++) {
-        if(players[pi]._onlineRemote && onlineRole==='client') continue;
+        if(players[pi]._onlineRemote && onlineRole!=='offline') continue;
         const p = players[pi];
         const input = pi === 0 ? getInputP1() : getInputP2();
         const lookSpeed = 2.0;
