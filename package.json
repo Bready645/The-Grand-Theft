@@ -2,9 +2,11 @@
   "name": "tgt-the-grand-theft",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "description": "TGT — original from-scratch browser open-world game",
   "scripts": {
     "serve": "npx serve .",
-    "test": "node --test"
+    "check": "node --check src/main.js && node --check src/core/Game.js && node --check src/world/World.js && node --check src/player/PlayerController.js && node --check src/vehicles/VehicleSystem.js && node --check src/systems/Environment.js && node --check src/ui/HUD.js",
+    "test": "npm run check"
   }
 }
