@@ -15,13 +15,15 @@ A browser-based, 3D open-city action sandbox. Explore a handcrafted city, drive 
 - **Shops and equipment:** Visit the clinic, cafe, gun store, and Grand City Motors dealership. The dealership offers all 32 vehicle classes for purchase.
 - **In-game smartphone:** Press **P** to open Contacts, Messages, GPS, Camera, Vehicle, Bank, Dealer, and Dialer apps. Fictional in-game contacts include 911, 311, 555-0109 (taxi), 555-0142 (mechanic), and 555-0188 (dealership).
 - **Open-world activity:** Explore the city, encounter pedestrians and police, and respond to changing wanted levels.
+- **Online mode (new):** Host a room or join a friend's room with a short room code. PeerJS establishes peer-to-peer WebRTC connections; player positions and movement are shared between connected players.
+- **Pause menu (new):** Press **Esc** during gameplay to pause, resume, open settings, or return to the main menu.
 - **Settings:** Adjust graphics presets, render scale, visual effects, audio, and split-screen mode.
 
 ## Getting started
 
 ### Play in your browser
 
-Open the [live game](https://bready645.github.io/The-Grand-Theft/) in a modern browser with WebGL enabled, then choose **Play** from the main menu.
+Open the [live game](https://bready645.github.io/The-Grand-Theft/) in a modern browser with WebGL enabled, then choose **Play** for a local session or **Online Mode** to host or join a room. The host shares the displayed `tgt-xxxxxxxx` room code; friends enter it under Join Game. The host's online badge can be clicked to copy the room code.
 
 ### Run locally
 
@@ -44,7 +46,7 @@ There is no separate game installer required for the browser version.
 | **1 / 2 / 3** | Switch weapon |
 | **M** | Open or close the city map |
 | **P** | Open or close the in-game phone |
-| **Esc** | Close the city map |
+| **Esc** | Open the pause menu; close the map/phone first when one is open |
 | **Y / H / G / J** | Adjust the camera |
 
 Some actions depend on your current state (for example, shop interactions only work when you are inside the relevant shop).
@@ -61,6 +63,7 @@ The game is built as a browser experience using:
 
 - HTML, CSS, and JavaScript
 - WebGL for 3D rendering
+- PeerJS and WebRTC for peer-to-peer online sessions (requires an internet connection)
 - Browser APIs for input, audio, and local persistence
 
 ## Project status
