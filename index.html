@@ -2491,6 +2491,16 @@
   }
   function onlineReceive(message,peerId) {
     if(!message||typeof message!=='object')return;
+    if(message.type==='peer-joined'&&onlineRole==='host'){
+      const id=message.payload&&message.payload.playerId;
+      if(id&&!onlinePlayers.has(id)){
+        const sp=findSpawn(),p=makePlayer(sp.x,sp.z);
+        p._onlineId=id;p._onlineRemote=true;p._onlineInput={throttle:0,steer:0};
+        onlinePlayers.set(id,p);players.push(p);
+        showNotification('PLAYER CONNECTED','good');
+      }
+      return;
+    }
     if(message.type==='welcome'&&onlineRole==='client'){
       onlineLocalId=message.payload.playerId;
       return;
@@ -2706,6 +2716,7 @@
 
 })();
 </script>
+<script src="./multiplayer.js" defer></script>
 </body>
 </html>
 +player.money.toLocaleString();document.getElementById('dealer-catalog').innerHTML=VEHICLE_CATALOG.map(v=>'<div class="dealer-item"><strong>'+v.name+'</strong><small>'+v.id.toUpperCase()+' · 
