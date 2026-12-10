@@ -1414,6 +1414,11 @@
         const danger=(hasCommittedCrime&&heat>0&&d<85)||(entity.type==='person'&&entity.gunArmed&&d<24)||(entity.type==='player'&&entity.speed>28&&d<24);
         if(danger&&d<threatDistance){threat=entity;threatDistance=d;}
       }
+      for(const remote of remotePlayers.values()){
+        const entity=remote.entity,d=Math.hypot(ped.x-entity.x,ped.z-entity.z);
+        const danger=(hasCommittedCrime&&heat>0&&d<85)||(remote.onFoot&&entity.gunArmed&&d<24)||(!remote.onFoot&&entity.speed>28&&d<24);
+        if(danger&&d<threatDistance){threat=entity;threatDistance=d;}
+      }
       let dx=0,dz=0,speed=0;
       if(threat){
         const ax=ped.x-threat.x,az=ped.z-threat.z,d=Math.hypot(ax,az)||1,escape=Math.atan2(az,ax)+(ped.sidewalkWaypoint%2?0.3:-0.3);
@@ -1589,12 +1594,16 @@
   }
 
   function nearestPlayerEntity(reference) {
-    if (!players.length) return reference;
-    let best = players[0].entity, bestD2 = Infinity;
+    let best = players.length ? players[0].entity : reference, bestD2 = Infinity;
     for (const p of players) {
       const dx = p.entity.x - reference.x, dz = p.entity.z - reference.z;
       const d2 = dx*dx + dz*dz;
       if (d2 < bestD2) { bestD2 = d2; best = p.entity; }
+    }
+    for (const r of remotePlayers.values()) {
+      const dx = r.entity.x - reference.x, dz = r.entity.z - reference.z;
+      const d2 = dx*dx + dz*dz;
+      if (d2 < bestD2) { bestD2 = d2; best = r.entity; }
     }
     return best;
   }
@@ -2472,7 +2481,7 @@
   function joinOnline(){cleanupOnline();if(!window.Peer){setOnlineStatus('PeerJS did not load. Check your connection and refresh.');return;}const id=document.getElementById('online-room-input').value.trim().toLowerCase();if(!/^tgt-[a-f0-9]{8}$/.test(id)){setOnlineStatus('Enter a valid room code, e.g. tgt-a1b2c3d4.');return;}onlineIsHost=false;setOnlineStatus('Connecting to '+id+'...');try{onlinePeer=new Peer();}catch(e){setOnlineStatus('Could not start PeerJS: '+e.message);return;}onlinePeer.on('open',()=>{onlineHostConnection=onlinePeer.connect(id,{reliable:true});registerOnline(onlineHostConnection);onlineHostConnection.on('open',()=>{startOnlineWorld();onlineBadge.textContent='ONLINE · JOINED '+id;});onlineHostConnection.on('error',e=>setOnlineStatus('Could not join: '+(e.message||'connection failed')));});onlinePeer.on('error',e=>setOnlineStatus('Online error: '+(e.type||e.message||'connection failed')));}
   function onlinePlayerState(id,p){
     const e=p.entity;
-    return {id,x:e.x,z:e.z,angle:e.angle||0,speed:e.speed||0,vx:e.vx||0,vz:e.vz||0,onFoot:!!p.onFoot,animTime:e.animTime||0,jumpHeight:e.jumpHeight||0,wheelSpin:e.wheelSpin||0,steerAngle:e.steerAngle||0,vehicleClass:e.vehicleClass||'sedan',size:e.size||null,bodyColor:e.bodyColor||null,accentColor:e.accentColor||null};
+    return {id,x:e.x,z:e.z,angle:e.angle||0,speed:e.speed||0,vx:e.vx||0,vz:e.vz||0,onFoot:!!p.onFoot,animTime:e.animTime||0,jumpHeight:e.jumpHeight||0,wheelSpin:e.wheelSpin||0,steerAngle:e.steerAngle||0,gunArmed:!!e.gunArmed,vehicleClass:e.vehicleClass||'sedan',size:e.size||null,bodyColor:e.bodyColor||null,accentColor:e.accentColor||null};
   }
   function sendOnlineState(now){
     if(!onlinePeer||appState!=='playing'||!players.length)return;
@@ -2488,7 +2497,7 @@
       freeCars:onlineClone(freeCars.slice(0,180)),cops:onlineClone(cops.slice(0,80)),helis:onlineClone(helis.slice(0,8)),
       pedestrians:onlineClone(pedestrians.slice(0,100)),bullets:onlineClone(bullets.slice(0,160)),copBullets:onlineClone(copBullets.slice(0,120)),
       heat,hasCommittedCrime,elapsed,timeSinceSeen,bustedTimer,
-      players:[{id:onlinePeer.id,state:onlinePlayerState(onlinePeer.id,players[0])},...Array.from(remotePlayers.entries()).map(([id,r])=>({id,state:{x:r.entity.x,z:r.entity.z,angle:r.entity.angle||0,speed:r.entity.speed||0,vx:r.entity.vx||0,vz:r.entity.vz||0,onFoot:r.onFoot,animTime:r.entity.animTime||0,jumpHeight:r.entity.jumpHeight||0,wheelSpin:r.entity.wheelSpin||0,vehicleClass:r.entity.vehicleClass||'sedan',size:r.entity.size||null,bodyColor:r.entity.bodyColor||null,accentColor:r.entity.accentColor||null}}))]
+      players:[{id:onlinePeer.id,state:onlinePlayerState(onlinePeer.id,players[0])},...Array.from(remotePlayers.entries()).map(([id,r])=>({id,state:{x:r.entity.x,z:r.entity.z,angle:r.entity.angle||0,speed:r.entity.speed||0,vx:r.entity.vx||0,vz:r.entity.vz||0,onFoot:r.onFoot,animTime:r.entity.animTime||0,jumpHeight:r.entity.jumpHeight||0,wheelSpin:r.entity.wheelSpin||0,gunArmed:!!r.entity.gunArmed,vehicleClass:r.entity.vehicleClass||'sedan',size:r.entity.size||null,bodyColor:r.entity.bodyColor||null,accentColor:r.entity.accentColor||null}}))]
     };
     const packet={type:'world',world};
     for(const c of onlineConnections.values())if(c.open){try{c.send(packet);}catch(e){console.warn('TGT world sync send failed',e);}}
